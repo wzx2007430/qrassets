@@ -1,0 +1,22 @@
+# 本地开发：额外启动 MySQL
+services:
+  backend:
+    depends_on:
+      - mysql
+
+  mysql:
+    image: mysql:8.0
+    container_name: qrservice_mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-asset}
+      MYSQL_USER: ${MYSQL_USER:-asset}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root-password}
+    command: --default-authentication-plugin=mysql_native_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  mysql_data:

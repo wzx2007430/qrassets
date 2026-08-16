@@ -1,0 +1,10 @@
+.DS_Store
+Thumbs.db
+*.log
+.env
+.idea/
+.vscode/
+node_modules/
+dist/
+backend/.env
+frontend/.env

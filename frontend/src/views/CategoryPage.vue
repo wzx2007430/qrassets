@@ -1,0 +1,135 @@
+<template>
+  <AdminShell>
+    <div class="content-inner">
+      <div class="page-header">
+        <div>
+          <h2>类别管理</h2>
+          <p class="subtitle">按类别整理资产，支持先创建空类别</p>
+        </div>
+        <button class="btn btn-primary" @click="openAdd">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+          添加类别
+        </button>
+      </div>
+
+      <div class="category-grid">
+        <div v-for="item in categories" :key="item.name" class="category-card">
+          <span class="accent"></span>
+          <span class="name mono">{{ item.name }}</span>
+          <span class="count">{{ item.count }} 条资产</span>
+          <div class="actions">
+            <button class="btn btn-ghost btn-sm" @click="rename(item)">重命名</button>
+            <button class="btn btn-danger btn-sm" @click="remove(item)">删除</button>
+          </div>
+        </div>
+        <div v-if="!categories.length" class="empty-card">
+          <p class="empty-title">暂无类别</p>
+          <p class="empty-sub">点击右上角「添加类别」创建第一个分类</p>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="modalOpen" class="modal-overlay" @click.self="modalOpen = false">
+      <form class="modal" @submit.prevent="save">
+        <h3>{{ editingName ? '重命名类别' : '添加类别' }}</h3>
+        <div class="field">
+          <label class="field-label">类别名称</label>
+          <input v-model="name" class="input mono" maxlength="50" required placeholder="例如：A" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" @click="modalOpen = false">取消</button>
+          <button class="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </AdminShell>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { http, type Category } from '../api/http'
+import AdminShell from '../components/AdminShell.vue'
+import { showToast } from '../toast'
+
+const categories = ref<Category[]>([])
+const modalOpen = ref(false)
+const name = ref('')
+const editingName = ref('')
+
+async function load() {
+  const { data } = await http.get('/admin/categories')
+  categories.value = data.categories
+}
+
+function openAdd() {
+  editingName.value = ''
+  name.value = ''
+  modalOpen.value = true
+}
+
+function rename(item: Category) {
+  editingName.value = item.name
+  name.value = item.name
+  modalOpen.value = true
+}
+
+async function save() {
+  try {
+    if (editingName.value) {
+      await http.put(`/admin/categories/${encodeURIComponent(editingName.value)}`, { name: name.value })
+    } else {
+      await http.post('/admin/categories', { name: name.value })
+    }
+    modalOpen.value = false
+    showToast(editingName.value ? `类别「${name.value}」已重命名` : `类别「${name.value}」已添加`)
+    load()
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '保存失败，请稍后重试', { type: 'error' })
+  }
+}
+
+async function remove(item: Category) {
+  if (!confirm(`确定删除“${item.name}”？相关资产将变为没有类别。`)) return
+  try {
+    await http.delete(`/admin/categories/${encodeURIComponent(item.name)}`)
+    showToast(`类别「${item.name}」已删除`)
+    load()
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '删除失败，请稍后重试', { type: 'error' })
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.category-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 168px;
+  padding: 20px;
+  background: var(--surface-1);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  transition: border-color var(--transition), transform var(--transition);
+}
+.category-card:hover { border-color: var(--hairline-strong); transform: translateY(-1px); }
+
+.accent { width: 40px; height: 4px; border-radius: var(--radius-pill); background: var(--primary); }
+.name { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; word-break: break-all; }
+.count { font-size: 13px; color: var(--ink-subtle); }
+
+.actions { margin-top: auto; display: flex; gap: 8px; }
+.actions .btn { flex: 1; }
+
+.empty-title { font-size: 15px; font-weight: 500; color: var(--ink); }
+.empty-sub { font-size: 13px; color: var(--ink-subtle); }
+</style>

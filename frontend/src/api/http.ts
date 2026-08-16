@@ -1,0 +1,45 @@
+import axios from 'axios'
+
+export const http = axios.create({
+  baseURL: '/api',
+  timeout: 10000
+})
+
+http.interceptors.request.use((config) => {
+  const token = localStorage.getItem('qr_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && location.pathname !== '/admin/login') {
+      localStorage.removeItem('qr_token')
+      location.href = '/admin/login'
+    }
+    return Promise.reject(error)
+  }
+)
+
+export interface Device {
+  ID: number
+  SN: string
+  TAG: string
+  TYPE: string
+  TIME: string
+  NOTE: string
+  N1: string
+  N2: string
+  STATUS: number
+  SHOW_NOTE: number
+  SHOW_N1: number
+  SHOW_N2: number
+}
+
+export interface Category {
+  name: string
+  count: number
+}
