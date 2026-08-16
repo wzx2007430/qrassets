@@ -1,5 +1,6 @@
 services:
   backend:
+    image: wxuann/qrassets-backend:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -21,6 +22,7 @@ services:
       ADMIN_PASS: ${ADMIN_PASS:-change-me}
 
   frontend:
+    image: wxuann/qrassets-frontend:latest
     build:
       context: ./frontend
       dockerfile: Dockerfile

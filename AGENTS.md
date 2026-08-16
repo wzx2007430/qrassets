@@ -18,7 +18,7 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
   - JWT 密钥：`JWT_SECRET` 必须为占位符。
   - 后台管理员密码：`ADMIN_PASS` 等，必须为占位符。
 - `.env` 必须是占位模板（部署者自行 `cp .env.example .env` 并填写真实值）。
-- 代码中的默认密码/密钥兜底值（如 `backend/src/config.ts`、`index.php`、`admin.php`、`docker-compose*.yml`）一律使用占位符，禁止出现真实密码。
+- 代码中的默认密码/密钥兜底值（如 `backend/src/config.ts`、`docker-compose*.yml`）一律使用占位符，禁止出现真实密码。
 - 不含 `node_modules`、`dist`、`.git` 等开发/构建产物。
 - 每次改动后必须检查：在 `public/` 中搜索真实密码、IP、JWT 密钥等敏感串，确保 0 命中。
 
@@ -58,7 +58,6 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 │   ├── docker-compose.dev.yml# 本地：额外启动 MySQL
 │   ├── .env.example          # 环境变量示例
 │   ├── .env                  # 占位模板（部署者自行填写）
-│   ├── index.php / admin.php # 最初的 PHP 版本（保留参考）
 │   └── Dockerfile / README.md
 └── private/                  # 开发版（现状副本，含真实 .env 与 .git）
     └── 结构与 public 相同（另含 node_modules、dist、.git）
