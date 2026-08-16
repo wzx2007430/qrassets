@@ -152,7 +152,6 @@ devicesRouter.post('/', requireAuth, async (req, res, next) => {
 devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
   try {
     const id = Number(req.params.id)
-    const sn = String(req.body?.SN || '').trim()
     const type = String(req.body?.TYPE || '').trim()
     const tag = String(req.body?.TAG || '').trim()
     const time = String(req.body?.TIME || '').trim()
@@ -164,15 +163,18 @@ devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
     const showN1 = req.body?.SHOW_N1 === 0 || req.body?.SHOW_N1 === '0' ? 0 : 1
     const showN2 = req.body?.SHOW_N2 === 0 || req.body?.SHOW_N2 === '0' ? 0 : 1
 
-    if (!sn || sn.length > 15) {
-      return res.status(400).json({ message: 'SN 不能为空且不能超过 15 个字符' })
-    }
     if (type.length > 50) {
       return res.status(400).json({ message: 'TYPE 长度不能超过 50 个字符' })
     }
+    // SN 一经生成则唯一不变：保留数据库原值，忽略请求中的 SN
+    const [snRows] = await pool.query<any[]>('SELECT SN FROM device WHERE ID = ?', [id])
+    if (!snRows.length) {
+      return res.status(404).json({ message: '未找到该资产' })
+    }
+    const sn = snRows[0].SN
     await pool.query(
-      'UPDATE device SET SN=?, TAG=?, TYPE=?, TIME=?, NOTE=?, N1=?, N2=?, STATUS=?, SHOW_NOTE=?, SHOW_N1=?, SHOW_N2=? WHERE ID=?',
-      [sn, tag, type, time, note, n1, n2, status, showNote, showN1, showN2, id]
+      'UPDATE device SET TAG=?, TYPE=?, TIME=?, NOTE=?, N1=?, N2=?, STATUS=?, SHOW_NOTE=?, SHOW_N1=?, SHOW_N2=? WHERE ID=?',
+      [tag, type, time, note, n1, n2, status, showNote, showN1, showN2, id]
     )
     if (type) {
       await pool.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])

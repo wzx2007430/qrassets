@@ -95,63 +95,67 @@
       <form class="modal modal-add" @submit.prevent="save">
         <h3>{{ editing ? '修改资产' : '添加资产' }}</h3>
         <div class="modal-grid">
-        <div class="field">
-          <label class="field-label">SN</label>
-          <input v-model="form.SN" class="input mono" :disabled="!editing" :required="!!editing" />
-          <span v-if="!editing" class="field-hint">添加时自动生成</span>
-        </div>
-        <div v-if="!editing" class="field" :class="{ 'has-error': tried && !form.cat }">
-          <label class="field-label">标签类别 <span class="req">*</span></label>
-          <SelectDropdown v-model="form.cat" :options="letterOptions" placeholder="请选择" />
-        </div>
-        <div class="field">
-          <label class="field-label">状态</label>
-          <SelectDropdown v-model="form.STATUS" :options="statusOptions" />
-        </div>
-        <div class="field" :class="{ 'has-error': tried && !form.TYPE.trim() }">
-          <label class="field-label">TYPE <span class="req">*</span></label>
-          <SelectDropdown v-model="form.TYPE" :options="typeOptions" placeholder="请选择类别" />
-        </div>
-        <div class="field" :class="{ 'has-error': tried && !form.TAG.trim() }">
-          <label class="field-label">TAG <span class="req">*</span></label>
-          <input v-model="form.TAG" class="input" placeholder="请输入 TAG" />
-        </div>
-        <div class="field" :class="{ 'has-error': tried && !form.TIME }">
-          <label class="field-label">TIME <span class="req">*</span></label>
-          <MonthPicker v-model="form.TIME" placeholder="请选择月份" />
-        </div>
-        <div class="field field-full">
-          <div class="field-head">
-            <label class="field-label">NOTE</label>
-            <label class="switch">
-              <input type="checkbox" v-model="form.SHOW_NOTE" :true-value="1" :false-value="0" />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-              <span class="switch-text">查询页展示</span>
-            </label>
+        <div class="modal-col-left">
+          <div class="field">
+            <label class="field-label">SN</label>
+            <input v-model="form.SN" class="input mono" disabled />
+            <span class="field-hint">{{ editing ? 'SN 生成后不可修改' : '添加时自动生成' }}</span>
           </div>
-          <textarea v-model="form.NOTE" class="input"></textarea>
-        </div>
-        <div class="field">
-          <div class="field-head">
-            <label class="field-label">N1</label>
-            <label class="switch">
-              <input type="checkbox" v-model="form.SHOW_N1" :true-value="1" :false-value="0" />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-              <span class="switch-text">展示</span>
-            </label>
+          <div v-if="!editing" class="field" :class="{ 'has-error': tried && !form.cat }">
+            <label class="field-label">标签类别 <span class="req">*</span></label>
+            <SelectDropdown v-model="form.cat" :options="letterOptions" placeholder="请选择" />
           </div>
-          <textarea v-model="form.N1" class="input"></textarea>
-        </div>
-        <div class="field">
-          <div class="field-head">
-            <label class="field-label">N2</label>
-            <label class="switch">
-              <input type="checkbox" v-model="form.SHOW_N2" :true-value="1" :false-value="0" />
-              <span class="switch-track"><span class="switch-thumb"></span></span>
-              <span class="switch-text">展示</span>
-            </label>
+          <div class="field">
+            <label class="field-label">状态</label>
+            <SelectDropdown v-model="form.STATUS" :options="statusOptions" />
           </div>
-          <textarea v-model="form.N2" class="input"></textarea>
+          <div class="field" :class="{ 'has-error': tried && !form.TYPE.trim() }">
+            <label class="field-label">TYPE <span class="req">*</span></label>
+            <SelectDropdown v-model="form.TYPE" :options="typeOptions" placeholder="请选择类别" />
+          </div>
+          <div class="field" :class="{ 'has-error': tried && !form.TAG.trim() }">
+            <label class="field-label">TAG <span class="req">*</span></label>
+            <input v-model="form.TAG" class="input" placeholder="请输入 TAG" />
+          </div>
+          <div class="field" :class="{ 'has-error': tried && !form.TIME }">
+            <label class="field-label">TIME <span class="req">*</span></label>
+            <MonthPicker v-model="form.TIME" placeholder="请选择月份" />
+          </div>
+        </div>
+        <div class="modal-col-right">
+          <div class="field field-area">
+            <div class="field-head">
+              <label class="field-label">NOTE</label>
+              <label class="switch">
+                <input type="checkbox" v-model="form.SHOW_NOTE" :true-value="1" :false-value="0" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">查询页展示</span>
+              </label>
+            </div>
+            <textarea v-model="form.NOTE" class="input"></textarea>
+          </div>
+          <div class="field field-area">
+            <div class="field-head">
+              <label class="field-label">N1</label>
+              <label class="switch">
+                <input type="checkbox" v-model="form.SHOW_N1" :true-value="1" :false-value="0" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">展示</span>
+              </label>
+            </div>
+            <textarea v-model="form.N1" class="input"></textarea>
+          </div>
+          <div class="field field-area">
+            <div class="field-head">
+              <label class="field-label">N2</label>
+              <label class="switch">
+                <input type="checkbox" v-model="form.SHOW_N2" :true-value="1" :false-value="0" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">展示</span>
+              </label>
+            </div>
+            <textarea v-model="form.N2" class="input"></textarea>
+          </div>
         </div>
         </div>
         <p v-if="formError" class="form-error">{{ formError }}</p>
@@ -557,15 +561,28 @@ onBeforeUnmount(() => {
 .has-error :deep(.sd-trigger),
 .has-error :deep(.mp-trigger) { border-color: var(--danger-border) !important; }
 
-.modal-add { width: min(820px, 94vw); }
+.modal-add { width: min(960px, 94vw); }
 .modal-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px 18px;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 14px 22px;
 }
 .modal-grid .field { margin-bottom: 0; }
-.modal-grid .field-full { grid-column: 1 / -1; }
-.modal-grid textarea { height: 76px; min-height: 0; resize: none; overflow-y: auto; }
+.modal-col-left,
+.modal-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.modal-col-right .field-area { flex: 1; min-height: 0; }
+.modal-col-right textarea {
+  height: 108px;
+  min-height: 0;
+  flex: 1;
+  resize: none;
+  overflow-y: auto;
+}
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
 .switch input { display: none; }
