@@ -15,6 +15,7 @@
       <div class="category-grid">
         <div v-for="item in categories" :key="item.name" class="category-card">
           <span class="accent"></span>
+          <span class="code mono">ID {{ item.code }}</span>
           <span class="name mono">{{ item.name }}</span>
           <span class="count">{{ item.count }} 条资产</span>
           <div class="actions">
@@ -124,6 +125,7 @@ onMounted(load)
 .category-card:hover { border-color: var(--hairline-strong); transform: translateY(-1px); }
 
 .accent { width: 40px; height: 4px; border-radius: var(--radius-pill); background: var(--primary); }
+.code { font-size: 12px; color: var(--ink-subtle); letter-spacing: 0.4px; }
 .name { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; word-break: break-all; }
 .count { font-size: 13px; color: var(--ink-subtle); }
 

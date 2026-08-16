@@ -43,6 +43,10 @@
             </Transition>
           </div>
         </form>
+        <button class="btn" @click="openImportExport">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+          导入 / 导出
+        </button>
         <button class="btn" :disabled="!selectedIds.length" @click="openBatch">批量修改{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}</button>
         <span class="count">共 {{ total }} 条</span>
       </div>
@@ -140,7 +144,7 @@
               <label class="switch">
                 <input type="checkbox" v-model="form.SHOW_N1" :true-value="1" :false-value="0" />
                 <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-text">展示</span>
+                <span class="switch-text">查询页展示</span>
               </label>
             </div>
             <textarea v-model="form.N1" class="input"></textarea>
@@ -151,7 +155,7 @@
               <label class="switch">
                 <input type="checkbox" v-model="form.SHOW_N2" :true-value="1" :false-value="0" />
                 <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-text">展示</span>
+                <span class="switch-text">查询页展示</span>
               </label>
             </div>
             <textarea v-model="form.N2" class="input"></textarea>
@@ -187,6 +191,72 @@
         </div>
       </form>
     </div>
+
+    <div v-if="importExportOpen" class="modal-overlay" @click.self="closeImportExport">
+      <div class="modal modal-import-export">
+        <div class="modal-head">
+          <h3>导入 / 导出</h3>
+          <button type="button" class="btn btn-ghost btn-sm" @click="closeImportExport">关闭</button>
+        </div>
+
+        <section class="io-section">
+          <div class="io-title">导出设置</div>
+          <div class="io-grid">
+            <div class="field">
+              <label class="field-label">导出格式</label>
+              <SelectDropdown v-model="exportFormat" :options="exportFormatOptions" />
+            </div>
+            <div class="field">
+              <label class="field-label">导出范围</label>
+              <SelectDropdown v-model="exportScope" :options="exportScopeOptions" />
+            </div>
+          </div>
+          <div class="io-actions">
+            <button class="btn btn-primary" :disabled="exportBusy" @click="runExport">
+              {{ exportBusy ? '导出中…' : '开始导出' }}
+            </button>
+          </div>
+        </section>
+
+        <section class="io-section">
+          <div class="io-title">导入资产</div>
+          <div
+            class="dropzone"
+            :class="{ 'drag-active': dragActive }"
+            @dragover.prevent="dragActive = true"
+            @dragleave.prevent="dragActive = false"
+            @drop.prevent="handleDrop"
+            @click="fileInput?.click()"
+          >
+            <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="visually-hidden" @change="handleFile" />
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+            <div class="dropzone-text">拖拽文件到这里，或点击选择文件</div>
+            <div class="dropzone-hint">支持 .xlsx / .xls / .csv，单次最多 5000 行</div>
+          </div>
+
+          <div v-if="pendingImportRows.length" class="io-grid import-category-grid">
+            <div class="field">
+              <label class="field-label">导入类别</label>
+              <SelectDropdown v-model="importCategory" :options="importCategoryOptions" />
+            </div>
+          </div>
+
+          <div class="io-actions import-actions">
+            <button class="btn btn-primary" :disabled="!pendingImportRows.length || !importCategory || importBusy" @click.stop="uploadImport">
+              {{ importBusy ? '导入中…' : '开始导入' }}
+            </button>
+            <button class="btn" :disabled="importBusy" @click.stop="downloadTemplate">下载导入模板</button>
+            <button class="btn btn-ghost" :disabled="importBusy" @click.stop="resetImport">清空</button>
+          </div>
+
+          <div v-if="importProgress > 0 && importProgress < 100" class="progress-wrap">
+            <div class="progress-bar"><span :style="{ width: `${importProgress}%` }"></span></div>
+            <div class="progress-text">{{ importPhase }}</div>
+          </div>
+          <p v-if="importMessage" class="import-message" :class="importMessageType">{{ importMessage }}</p>
+        </section>
+      </div>
+    </div>
   </AdminShell>
 </template>
 
@@ -202,6 +272,7 @@ const devices = ref<Device[]>([])
 const columns = ref<string[]>([])
 const categories = ref<string[]>([])
 const typeCategories = ref<string[]>([])
+const categoryCodeMap = ref<Map<string, string>>(new Map())
 
 const filterCatOptions = computed(() => [
   { label: '全部', value: '' },
@@ -257,6 +328,36 @@ const tried = ref(false)
 const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 const letterOptions = letters.map((l) => ({ label: l, value: l }))
 
+const importExportOpen = ref(false)
+const exportBusy = ref(false)
+const exportFormat = ref<'xlsx' | 'csv'>('xlsx')
+const exportScope = ref<'filtered' | 'selected'>('filtered')
+const importBusy = ref(false)
+const importProgress = ref(0)
+const importPhase = ref('')
+const importMessage = ref('')
+const importMessageType = ref<'error' | 'success'>('success')
+const dragActive = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+const importCategory = ref('')
+const pendingImportRows = ref<Record<string, unknown>[]>([])
+
+const importHeaders = ['TAG', 'TYPE', 'TIME', 'NOTE', 'N1', 'N2']
+const requiredImportHeaders = ['TAG', 'TYPE', 'TIME', 'NOTE', 'N1', 'N2']
+const timePattern = /^\d{4}-(0[1-9]|1[0-2])$/
+const importCategoryOptions = letters.map((letter) => ({ label: letter, value: letter }))
+const exportFormatOptions = [
+  { label: 'Excel（.xlsx）', value: 'xlsx' },
+  { label: 'CSV（.csv）', value: 'csv' }
+]
+const exportScopeOptions = computed(() => {
+  const options = [{ label: '当前筛选结果', value: 'filtered' }]
+  if (selectedIds.value.length) {
+    options.unshift({ label: `已选 ${selectedIds.value.length} 项`, value: 'selected' })
+  }
+  return options
+})
+
 const form = ref({
   ID: 0,
   SN: '',
@@ -283,7 +384,9 @@ function cell(row: Device, col: string): string {
 
 async function loadTypeCategories() {
   const { data } = await http.get('/admin/categories')
-  typeCategories.value = (data.categories as { name: string }[]).map((c) => c.name)
+  const items = data.categories as { name: string; code: string }[]
+  typeCategories.value = items.map((c) => c.name)
+  categoryCodeMap.value = new Map(items.map((c) => [c.code, c.name]))
 }
 
 async function loadDevices() {
@@ -447,6 +550,317 @@ async function saveBatch() {
   }
 }
 
+function openImportExport() {
+  exportScope.value = selectedIds.value.length ? 'selected' : 'filtered'
+  resetImport()
+  importExportOpen.value = true
+}
+
+function closeImportExport() {
+  if (importBusy.value || exportBusy.value) return
+  importExportOpen.value = false
+  resetImport()
+}
+
+function resetImport() {
+  importProgress.value = 0
+  importPhase.value = ''
+  importMessage.value = ''
+  importMessageType.value = 'success'
+  dragActive.value = false
+  importCategory.value = ''
+  pendingImportRows.value = []
+  if (fileInput.value) fileInput.value.value = ''
+}
+
+function importFail(message: string) {
+  importProgress.value = 0
+  importPhase.value = '分析失败'
+  importMessage.value = message
+  importMessageType.value = 'error'
+  showToast(message, { type: 'error' })
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+function timestamp() {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+}
+
+function toCsv(columns: string[], rows: Record<string, unknown>[]) {
+  const cell = (value: unknown) => {
+    const text = String(value ?? '')
+    const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+    return `"${safeText.replace(/"/g, '""')}"`
+  }
+  return [columns, ...rows.map((row) => columns.map((col) => row[col]))]
+    .map((line) => line.map(cell).join(','))
+    .join('\r\n')
+}
+
+async function runExport() {
+  exportBusy.value = true
+  try {
+    const params: Record<string, unknown> = {
+      q: query.value,
+      cat: appliedFilters.value.cat,
+      type: appliedFilters.value.type,
+      time: appliedFilters.value.time,
+      sort: sort.value,
+      dir: dir.value,
+      format: 'json'
+    }
+    if (exportScope.value === 'selected' && selectedIds.value.length) {
+      params.ids = selectedIds.value.join(',')
+    }
+    const { data } = await http.get('/admin/devices/export', { params })
+    const columns = data.columns as string[]
+    const rows = data.rows as Record<string, unknown>[]
+    const filename = `assets-${timestamp()}`
+    if (exportFormat.value === 'csv') {
+      downloadBlob(new Blob(['\uFEFF' + toCsv(columns, rows)], { type: 'text/csv;charset=utf-8' }), `${filename}.csv`)
+    } else {
+      const XLSX = await import('xlsx')
+      const worksheet = XLSX.utils.json_to_sheet(rows, { header: columns })
+      worksheet['!cols'] = columns.map((col) => ({ wch: Math.max(12, col.length + 6) }))
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, '资产导出')
+      XLSX.writeFile(workbook, `${filename}.xlsx`)
+    }
+    showToast(`已导出 ${rows.length} 条资产`)
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '导出失败，请稍后重试', { type: 'error' })
+  } finally {
+    exportBusy.value = false
+  }
+}
+
+async function downloadTemplate() {
+  await loadTypeCategories()
+  if (!categoryCodeMap.value.size) {
+    showToast('暂无类别，请先创建类别后再下载模板', { type: 'error' })
+    return
+  }
+  const firstCategoryCode = Array.from(categoryCodeMap.value.keys()).sort()[0] || '01'
+  const sample = ['示例标签', firstCategoryCode, '2026-03', '示例备注', 'N1示例', 'N2示例']
+  const XLSX = await import('xlsx')
+  const worksheet = XLSX.utils.aoa_to_sheet([importHeaders, sample])
+  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1')
+  for (let row = range.s.r; row <= range.e.r; row++) {
+    for (let col = range.s.c; col <= range.e.c; col++) {
+      const address = XLSX.utils.encode_cell({ r: row, c: col })
+      const cell = worksheet[address]
+      if (cell) {
+        cell.t = 's'
+        cell.v = String(cell.v ?? '')
+      }
+    }
+  }
+  worksheet['!cols'] = importHeaders.map((header, index) => ({ wch: index < 2 ? 12 : Math.max(12, header.length + 8) }))
+  const categoryRows = Array.from(categoryCodeMap.value.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([code, name]) => [code, name])
+  const categorySheet = XLSX.utils.aoa_to_sheet([['识别码', '类别名称'], ...categoryRows])
+  const categoryRange = XLSX.utils.decode_range(categorySheet['!ref'] || 'A1')
+  for (let row = categoryRange.s.r; row <= categoryRange.e.r; row++) {
+    for (let col = categoryRange.s.c; col <= categoryRange.e.c; col++) {
+      const address = XLSX.utils.encode_cell({ r: row, c: col })
+      const cell = categorySheet[address]
+      if (cell) {
+        cell.t = 's'
+        cell.v = String(cell.v ?? '')
+      }
+    }
+  }
+  categorySheet['!cols'] = [{ wch: 10 }, { wch: 24 }]
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, '资产导入模板')
+  XLSX.utils.book_append_sheet(workbook, categorySheet, '类别识别码')
+  XLSX.writeFile(workbook, '资产导入模板.xlsx')
+}
+
+function handleDrop(event: DragEvent) {
+  dragActive.value = false
+  const file = event.dataTransfer?.files?.[0]
+  if (file) void analyzeImportFile(file)
+}
+
+function handleFile(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (file) void analyzeImportFile(file)
+  target.value = ''
+}
+
+async function analyzeImportFile(file: File) {
+  if (importBusy.value) return
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+    importFail('仅支持 .xlsx / .xls / .csv 文件')
+    return
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    importFail('文件不能超过 10MB')
+    return
+  }
+
+  importBusy.value = true
+  importCategory.value = ''
+  pendingImportRows.value = []
+  importMessage.value = ''
+  importProgress.value = 5
+  importPhase.value = '正在读取文件…'
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const buffer = await file.arrayBuffer()
+    importProgress.value = 30
+    importPhase.value = '正在解析表格…'
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    const XLSX = await import('xlsx')
+    const workbook = XLSX.read(buffer, { type: 'array', cellDates: false })
+    const sheet = workbook.Sheets[workbook.SheetNames[0]]
+    if (!sheet) throw new Error('文件中没有可读取的工作表')
+    const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' })
+    importProgress.value = 55
+    importPhase.value = '正在校验格式…'
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    await loadTypeCategories()
+    const result = validateImportMatrix(matrix)
+    if (result.errors.length) {
+      const first = result.errors[0]
+      importFail(`第 ${first.row} 行：${first.message}${result.errors.length > 1 ? `（共 ${result.errors.length} 个问题）` : ''}`)
+      return
+    }
+
+    pendingImportRows.value = result.rows
+    importProgress.value = 70
+    importPhase.value = '文件分析完成，请选择类别并开始导入'
+    importMessage.value = `已读取 ${result.rows.length} 行数据，请选择导入类别`
+    importMessageType.value = 'success'
+  } catch (e: any) {
+    const message = e.response?.data?.message || '导入失败，请检查文件格式后重试'
+    importFail(message)
+  } finally {
+    importBusy.value = false
+  }
+}
+
+async function uploadImport() {
+  if (!pendingImportRows.value.length) {
+    importFail('请先选择并解析导入文件')
+    return
+  }
+  if (!/^[A-Z]$/.test(importCategory.value)) {
+    importFail('请选择导入类别')
+    return
+  }
+
+  importBusy.value = true
+  importProgress.value = 80
+  importPhase.value = '正在上传到数据库…'
+  importMessage.value = ''
+  try {
+    const { data } = await http.post('/admin/devices/import', {
+      cat: importCategory.value,
+      rows: pendingImportRows.value
+    })
+    importProgress.value = 100
+    importPhase.value = '导入完成'
+    importMessage.value = `成功导入 ${data.imported} 条资产`
+    importMessageType.value = 'success'
+    showToast(`成功导入 ${data.imported} 条资产`)
+    await loadDevices()
+    await loadTypeCategories()
+    setTimeout(() => {
+      importExportOpen.value = false
+      resetImport()
+    }, 700)
+  } catch (e: any) {
+    const message = e.response?.data?.message || '导入失败，请检查文件格式后重试'
+    importFail(message)
+  } finally {
+    importBusy.value = false
+  }
+}
+
+function validateImportMatrix(matrix: any[][]): { rows: Record<string, unknown>[]; errors: { row: number; message: string }[] } {
+  const errors: { row: number; message: string }[] = []
+  const header = (matrix[0] || []).map((cell) => String(cell ?? '').trim())
+  if (!header.length) {
+    errors.push({ row: 1, message: '文件缺少表头' })
+    return { rows: [], errors }
+  }
+  const duplicateHeader = header.find((name, index) => name && header.indexOf(name) !== index)
+  if (duplicateHeader) {
+    errors.push({ row: 1, message: `表头重复：${duplicateHeader}` })
+    return { rows: [], errors }
+  }
+  const missingHeaders = requiredImportHeaders.filter((name) => !header.includes(name))
+  if (missingHeaders.length) {
+    errors.push({ row: 1, message: `缺少必需列：${missingHeaders.join('、')}` })
+    return { rows: [], errors }
+  }
+
+  const dataRows = matrix.slice(1)
+  const nonEmptyRows = dataRows.filter((row) => row.some((cell) => String(cell ?? '').trim() !== ''))
+  if (!nonEmptyRows.length) {
+    errors.push({ row: 2, message: '没有可导入的数据行' })
+    return { rows: [], errors }
+  }
+  if (nonEmptyRows.length > 5000) {
+    errors.push({ row: 2, message: '单次最多导入 5000 行' })
+    return { rows: [], errors }
+  }
+
+  const rows: Record<string, unknown>[] = []
+  dataRows.forEach((row, index) => {
+    if (!row.some((cell) => String(cell ?? '').trim() !== '')) return
+    const rowNumber = index + 2
+    const record: Record<string, unknown> = {}
+    header.forEach((name, col) => {
+      if (name) record[name] = row[col]
+    })
+
+    const text = (value: unknown) => String(value ?? '').trim()
+    const tag = text(record.TAG)
+    if (!tag) errors.push({ row: rowNumber, message: 'TAG 不能为空' })
+    if (tag.length > 255) errors.push({ row: rowNumber, message: 'TAG 长度不能超过 255 个字符' })
+
+    const rawTypeCode = text(record.TYPE)
+    const typeCode = /^\d{1,2}$/.test(rawTypeCode) ? rawTypeCode.padStart(2, '0') : rawTypeCode
+    if (!/^\d{2}$/.test(typeCode)) {
+      errors.push({ row: rowNumber, message: 'TYPE 必须填写两位类别识别码' })
+    } else if (!categoryCodeMap.value.has(typeCode)) {
+      errors.push({ row: rowNumber, message: `TYPE 识别码 ${typeCode} 不存在` })
+    }
+
+    const time = text(record.TIME)
+    if (!timePattern.test(time)) errors.push({ row: rowNumber, message: 'TIME 格式必须为 YYYY-MM，且月份在 01-12 之间' })
+
+    record.TAG = tag
+    record.TYPE = typeCode
+    record.TIME = time
+    record.NOTE = text(record.NOTE)
+    record.N1 = text(record.N1)
+    record.N2 = text(record.N2)
+    rows.push(record)
+  })
+
+  return { rows, errors }
+}
+
 function openFilterPanel() {
   filterDraft.value = { ...appliedFilters.value }
   filterOpen.value = !filterOpen.value
@@ -591,6 +1005,75 @@ onBeforeUnmount(() => {
 .switch input:checked + .switch-track { background: var(--primary); border-color: var(--primary); }
 .switch input:checked + .switch-track .switch-thumb { transform: translateX(15px); background: #fff; }
 .switch-text { font-size: 12px; color: var(--ink-subtle); white-space: nowrap; }
+
+.modal-import-export { width: min(760px, 94vw); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.io-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.io-title { font-size: 15px; font-weight: 600; }
+.io-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.import-category-grid { grid-template-columns: minmax(0, 260px); }
+.io-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.import-actions { justify-content: flex-start; }
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 148px;
+  padding: 20px;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  color: var(--ink-subtle);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+.dropzone:hover,
+.dropzone.drag-active { border-color: var(--primary); background: var(--primary-soft); color: var(--ink); }
+.dropzone-text { font-size: 14px; font-weight: 500; }
+.dropzone-hint { font-size: 12px; color: var(--ink-subtle); }
+.progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+.progress-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width var(--transition);
+}
+.progress-text { font-size: 12px; color: var(--ink-subtle); }
+.import-message { font-size: 13px; line-height: 1.5; }
+.import-message.error { color: var(--danger-text); }
+.import-message.success { color: var(--success-text); }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 640px) {
+  .io-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
   .modal-grid { grid-template-columns: 1fr; }
 }

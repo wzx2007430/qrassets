@@ -30,8 +30,8 @@
 
 - 公开查询：`GET /api/devices/:sn`
 - 后台登录：`POST /api/auth/login`
-- 资产列表：搜索、分类筛选、排序、分页、增删改。
-- 类别管理：支持添加空类别、重命名、删除。
+- 资产列表：搜索、分类筛选、排序、分页、增删改、批量导入、表格导出。
+- 类别管理：支持添加空类别、重命名、删除，并自动分配两位识别码。
 - 资产列表首页按页面可用高度自动适配每页条数。
 
 ## 本地开发
@@ -144,6 +144,8 @@ docker compose down                 # 停止（数据卷保留）
 - `POST /api/auth/login`
 - `GET /api/devices/:sn`
 - `GET /api/admin/devices`
+- `GET /api/admin/devices/export`（导出 CSV，支持当前筛选参数；传 `ids` 时导出选中项）
+- `POST /api/admin/devices/import`（批量导入，需按导入模板提供数据）
 - `POST /api/admin/devices`
 - `PUT /api/admin/devices/:id`
 - `DELETE /api/admin/devices/:id`
