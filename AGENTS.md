@@ -2,6 +2,8 @@
 
 Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 
+GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `public/`）。
+
 ## 双目录维护约定（最高优先级，每次改动必须遵守）
 
 项目源码同时存在于 `public/`（发行版）与 `private/`（开发版），根目录仅保留本文件与 `public/`、`private/` 两个目录。
@@ -19,23 +21,29 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
   - 后台管理员密码：`ADMIN_PASS` 等，必须为占位符。
 - `.env` 必须是占位模板（部署者自行 `cp .env.example .env` 并填写真实值）。
 - 代码中的默认密码/密钥兜底值（如 `backend/src/config.ts`、`docker-compose*.yml`）一律使用占位符，禁止出现真实密码。
-- 不含 `node_modules`、`dist`、`.git` 等开发/构建产物。
+- 不含 `node_modules`、`dist` 等开发/构建产物；`public/.git` 用于 GitHub 发布。
 - 每次改动后必须检查：在 `public/` 中搜索真实密码、IP、JWT 密钥等敏感串，确保 0 命中。
 
 ### 3. `private/` 保持现状不动（真实配置只存在于这里）
 - `private/` 是开发现状副本，**除非用户明确要求，不得改动其中的业务代码、`.env` 与敏感配置**。
 - 尤其数据库配置：`.env` 中的服务器 IP、数据库密码、JWT 密钥、后台密码保持真实值不变。
 - 本地测试直接连服务器数据库时，一律在 `private/` 下操作（`npm run dev` / `docker compose`）。
+- `private/` 仅用于本地测试，**不要提交或推送到 GitHub**；需要更新线上仓库时只提交 `public/`。
 
 ### 4. 两边允许的差异（仅限以下）
 - 敏感配置：`public` 占位 vs `private` 真实（`.env` 及代码中的默认凭据兜底值）。
 - 构建产物与依赖：`node_modules`、`dist`（仅 `private` 保留）。
-- 版本库：`.git`（仅 `private` 保留）。
+- 版本库：`public/.git`（GitHub 发布仓库）与 `private/.git`（本地测试仓库）均可存在；提交/推送只操作 `public/`。
 - 除以上外，所有源码逻辑、页面、接口、文档必须完全一致。
 
 ### 5. 数据库配置特殊说明
 - 数据库配置是两边差异的核心：`public/` 中 `MYSQL_*`、`DB_*` 一律为占位符；`private/` 中保留真实值。
 - 修改数据库相关代码（连接、建表、路由、初始化 SQL）时，两个目录都要改；改完必须确认 `public/` 未引入真实连接信息。
+
+### 6. 发布规则
+- GitHub 仓库：`https://github.com/wzx2007430/qrassets.git`，远端为 `origin`，分支为 `main`。
+- Docker Hub 镜像：`wxuann/qrassets-backend`、`wxuann/qrassets-frontend`。
+- 发布代码时在 `public/` 下提交并推送；Docker Hub 的 Overview 需要登录 Docker Hub 手动编辑，`docker push` 不会同步 GitHub README。
 
 ## 架构
 
@@ -86,16 +94,16 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 
 - `device`
   - `ID` INT 主键，无自增。
-  - `SN` VARCHAR(15)，设备序列号。
+  - `SN` VARCHAR(15)，设备序列号，唯一索引 `uq_sn`。
   - `TAG` VARCHAR(255)。
   - `TYPE` VARCHAR(50)，资产类别。
   - `TIME` VARCHAR(15)，格式 `YYYY-MM`。
   - `NOTE`、`N1`、`N2` MEDIUMTEXT。
-  - `STATUS` TINYINT，登记状态码：`1` 已登记，`0` 丢失。
-  - `SHOW_NOTE` / `SHOW_N1` / `SHOW_N2` TINYINT，对应字段是否在查询页展示，`1` 展示，`0` 隐藏。
   - `STATUS` TINYINT，状态码：`1` 已登记，`0` 丢失，默认 `1`。
+  - `SHOW_NOTE` / `SHOW_N1` / `SHOW_N2` TINYINT，对应字段是否在查询页展示，`1` 展示，`0` 隐藏。
 - `category`
   - `name` VARCHAR(50) 主键，用于保存空类别。
+  - `code` VARCHAR(2)，两位类别识别码，唯一索引 `uq_category_code`，从 `01` 开始分配。
 
 ## API 路由
 
@@ -109,6 +117,8 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 - `GET /api/admin/devices`
 - `POST /api/admin/devices`
 - `PUT /api/admin/devices/:id`
+- `GET /api/admin/devices/export`（支持 CSV/JSON，可按筛选结果或选中 ID 导出）
+- `POST /api/admin/devices/import`（批量导入，类别识别码校验，自动生成 ID 与 SN）
 - `POST /api/admin/devices/batch-update`（批量修改 STATUS / TYPE / 分类）
 - `DELETE /api/admin/devices/:id`
 - `GET /api/admin/categories`
@@ -124,6 +134,11 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 - `TYPE` 是资产类别字段；空类别保存在 `category` 表。
 - 类别重命名时同步更新 `device.TYPE` 与 `category.name`。
 - 删除类别时清空关联资产的 `TYPE`，并删除 `category` 记录。
+- 类别识别码为两位数字（`01` 起），导入模板与类别列表都要体现该识别码。
+- 导入表格列固定为 `TAG、TYPE、TIME、NOTE、N1、N2`；`TYPE` 填类别识别码，`TIME` 为 `YYYY-MM`。
+- 导入时由系统自动生成 `ID` 与 `SN`，`STATUS` 默认 `1`，三个展示设置默认 `1`。
+- 导出格式支持 `.xlsx` 与 `.csv`；导出范围支持当前筛选结果或当前选中项。
+- 导入/导出单次行数上限：导入 `5000` 行，导出 `20000` 行。
 - 资产列表首页按页面可用高度自动计算并固定显示可容纳项数，首次打开、返回页面、切回资产列表时都会重新适配。
 - 前端表格排序、搜索、分类筛选参数统一通过 query string 传给后端。
 
@@ -141,6 +156,8 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 - 页面文件放在 `frontend/src/views/`。
 - API 请求统一通过 `frontend/src/api/http.ts` 的 `http` 实例。
 - 主题使用 `data-theme` 与 CSS 变量，暗色为默认。
+- `xlsx` 只在导入/导出操作时动态 `import()`，不要全局静态引入。
+- 前端仓库不保留 `package-lock.json`；Dockerfile 只复制 `package.json`，避免 Windows lockfile 导致 Linux Rollup 原生依赖缺失。
 
 ## 后端约定
 
@@ -148,6 +165,8 @@ Wxuann QR Service —— 设备资产扫码查询与后台管理系统。
 - 相对导入使用 `.js` 后缀，符合 `NodeNext`。
 - 数据库连接通过 `backend/src/db.ts` 的 `pool`。
 - 表结构变更同步维护 `backend/src/db.ts` 与 `docker/mysql/init/01-init.sql`。
+- JSON 请求体上限使用 `express.json({ limit: '15mb' })`。
+- 涉及 ID/SN 分配的写操作（导入、新建、批量修改）使用 MySQL advisory lock `qrservice_device_write` 串行化。
 
 ## 本地开发
 
@@ -186,4 +205,13 @@ docker compose up -d --build
 cd public
 cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+推送 Docker Hub：
+
+```bash
+cd public
+docker login -u wxuann
+docker compose build backend frontend
+docker compose push
 ```
