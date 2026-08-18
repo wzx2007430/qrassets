@@ -16,7 +16,15 @@ categoriesRouter.get('/', requireAuth, async (_req, res, next) => {
     const categoryCodeMap = new Map(categoryRows.map((row) => [row.name, String(row.code || '')]))
     const categories = Array.from(map.entries())
       .map(([name, count]) => ({ name, code: categoryCodeMap.get(name) || '', count }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => {
+        const codeA = Number(a.code)
+        const codeB = Number(b.code)
+        const validA = Number.isInteger(codeA) && a.code !== ''
+        const validB = Number.isInteger(codeB) && b.code !== ''
+        if (validA && validB) return codeA - codeB
+        if (validA !== validB) return validA ? -1 : 1
+        return a.name.localeCompare(b.name)
+      })
     res.json({ categories })
   } catch (err) {
     next(err)
@@ -95,9 +103,24 @@ categoriesRouter.put('/:name', requireAuth, async (req, res, next) => {
 categoriesRouter.delete('/:name', requireAuth, async (req, res, next) => {
   try {
     const name = String(req.params.name || '').trim()
-    await pool.query("UPDATE device SET TYPE='' WHERE TYPE=?", [name])
-    await pool.query('DELETE FROM category WHERE name=?', [name])
-    res.json({ ok: true })
+    const conn = await pool.getConnection()
+    try {
+      await conn.beginTransaction()
+      const [rows] = await conn.query<any[]>('SELECT name FROM category WHERE name = ? FOR UPDATE', [name])
+      if (!rows.length) {
+        await conn.rollback()
+        return res.status(404).json({ message: '未找到该类别' })
+      }
+      await conn.query("UPDATE device SET TYPE='' WHERE TYPE=?", [name])
+      await conn.query('DELETE FROM category WHERE name=?', [name])
+      await conn.commit()
+      res.json({ ok: true })
+    } catch (err) {
+      await conn.rollback()
+      throw err
+    } finally {
+      conn.release()
+    }
   } catch (err) {
     next(err)
   }

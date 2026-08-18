@@ -13,13 +13,13 @@
       <form @submit.prevent="login">
         <div class="field">
           <label class="field-label" for="username">用户名</label>
-          <input id="username" v-model="username" class="input" autocomplete="username" placeholder="请输入用户名" />
+          <input id="username" v-model="username" class="input" autocomplete="username" placeholder="请输入用户名" required autofocus />
         </div>
         <div class="field">
           <label class="field-label" for="password">密码</label>
-          <input id="password" v-model="password" class="input" type="password" autocomplete="current-password" placeholder="请输入密码" />
+          <input id="password" v-model="password" class="input" type="password" autocomplete="current-password" placeholder="请输入密码" required />
         </div>
-        <button class="btn btn-primary btn-block login-btn" type="submit" :disabled="loading">
+        <button class="btn btn-primary btn-block login-btn" type="submit" :disabled="loading || !username.trim() || !password">
           <span v-if="loading" class="spinner"></span>
           {{ loading ? '登录中…' : '登录' }}
         </button>

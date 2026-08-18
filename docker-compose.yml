@@ -20,6 +20,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASS: ${ADMIN_PASS:-change-me}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
 
   frontend:
     image: wxuann/qrassets-frontend:latest

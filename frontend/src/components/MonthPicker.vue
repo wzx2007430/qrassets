@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
 
 .mp-menu {
   position: absolute;
-  top: calc(100% + 6px);
+  bottom: calc(100% + 6px);
   left: 0;
   width: 240px;
   padding: 8px;
@@ -206,5 +206,5 @@ onBeforeUnmount(() => {
 .mp-clear:hover { background: var(--danger-soft); color: var(--danger-hover); }
 
 .sd-drop-enter-active, .sd-drop-leave-active { transition: opacity 120ms ease, transform 120ms ease; }
-.sd-drop-enter-from, .sd-drop-leave-to { opacity: 0; transform: translateY(-4px); }
+.sd-drop-enter-from, .sd-drop-leave-to { opacity: 0; transform: translateY(4px); }
 </style>

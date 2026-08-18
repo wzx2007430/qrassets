@@ -13,13 +13,15 @@
     <Transition name="sd-drop">
       <div v-if="open" class="sd-menu" role="listbox">
         <button
-          v-for="opt in options"
+          v-for="(opt, index) in options"
           :key="String(opt.value)"
           type="button"
           role="option"
           class="sd-option"
-          :class="{ active: modelValue === opt.value }"
+          :aria-selected="activeIndex === index"
+          :class="{ active: modelValue === opt.value || activeIndex === index }"
           @click="choose(opt)"
+          @mouseenter="activeIndex = index"
         >
           {{ opt.label }}
         </button>
@@ -51,17 +53,25 @@ const emit = defineEmits<{ (e: 'update:modelValue', value: string | number): voi
 
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
+const activeIndex = ref(-1)
 
 const selectedLabel = computed(() => props.options.find((o) => o.value === props.modelValue)?.label ?? '')
+
+function resetActiveIndex() {
+  const index = props.options.findIndex((o) => o.value === props.modelValue)
+  activeIndex.value = index >= 0 ? index : (props.options.length ? 0 : -1)
+}
 
 function toggle() {
   if (props.disabled) return
   open.value = !open.value
+  if (open.value) resetActiveIndex()
 }
 
 function choose(opt: Option) {
   emit('update:modelValue', opt.value)
   open.value = false
+  activeIndex.value = -1
 }
 
 function onDocClick(e: MouseEvent) {
@@ -71,7 +81,29 @@ function onDocClick(e: MouseEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') open.value = false
+  if (!open.value) {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      open.value = true
+      resetActiveIndex()
+    }
+    return
+  }
+
+  if (e.key === 'Escape') {
+    open.value = false
+    activeIndex.value = -1
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    activeIndex.value = props.options.length ? (activeIndex.value + 1) % props.options.length : -1
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    activeIndex.value = props.options.length ? (activeIndex.value <= 0 ? props.options.length - 1 : activeIndex.value - 1) : -1
+  } else if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    const option = props.options[activeIndex.value]
+    if (option) choose(option)
+  }
 }
 
 onMounted(() => {

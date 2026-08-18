@@ -13,7 +13,7 @@
 
       <div class="toolbar">
         <form class="search-form" @submit.prevent="search">
-          <input v-model="query" class="input search-input" placeholder="搜索 ID / SN / TAG / TYPE / 备注…" />
+          <input v-model="query" class="input search-input" maxlength="100" placeholder="搜索 ID / SN / TAG / TYPE / 备注…" />
           <button class="btn btn-primary" type="submit">搜索</button>
           <button class="btn btn-ghost" type="button" @click="clearFilters">清除</button>
           <div ref="filterWrap" class="filter-wrap">
@@ -76,8 +76,14 @@
               </td>
               <td>
                 <div class="cell-actions">
-                  <button class="btn btn-ghost btn-sm" @click="openEdit(row)">修改</button>
-                  <button class="btn btn-danger btn-sm" @click="remove(row)">删除</button>
+                  <span class="btn-tooltip-wrap" :class="{ frozen: row.STATUS === 0 }">
+                    <button class="btn btn-ghost btn-sm" :disabled="row.STATUS === 0" @click="openEdit(row)">修改</button>
+                    <span v-if="row.STATUS === 0" class="btn-tooltip">物品遗失暂时无法操作</span>
+                  </span>
+                  <span class="btn-tooltip-wrap" :class="{ frozen: row.STATUS === 0 }">
+                    <button class="btn btn-danger btn-sm" :disabled="row.STATUS === 0" @click="remove(row)">删除</button>
+                    <span v-if="row.STATUS === 0" class="btn-tooltip">物品遗失暂时无法操作</span>
+                  </span>
                 </div>
               </td>
             </tr>
@@ -119,7 +125,7 @@
           </div>
           <div class="field" :class="{ 'has-error': tried && !form.TAG.trim() }">
             <label class="field-label">TAG <span class="req">*</span></label>
-            <input v-model="form.TAG" class="input" placeholder="请输入 TAG" />
+            <input v-model="form.TAG" class="input" maxlength="255" placeholder="请输入 TAG" />
           </div>
           <div class="field" :class="{ 'has-error': tried && !form.TIME }">
             <label class="field-label">TIME <span class="req">*</span></label>
@@ -136,7 +142,7 @@
                 <span class="switch-text">查询页展示</span>
               </label>
             </div>
-            <textarea v-model="form.NOTE" class="input"></textarea>
+            <textarea v-model="form.NOTE" class="input" maxlength="1000000"></textarea>
           </div>
           <div class="field field-area">
             <div class="field-head">
@@ -147,7 +153,7 @@
                 <span class="switch-text">查询页展示</span>
               </label>
             </div>
-            <textarea v-model="form.N1" class="input"></textarea>
+            <textarea v-model="form.N1" class="input" maxlength="1000000"></textarea>
           </div>
           <div class="field field-area">
             <div class="field-head">
@@ -158,14 +164,14 @@
                 <span class="switch-text">查询页展示</span>
               </label>
             </div>
-            <textarea v-model="form.N2" class="input"></textarea>
+            <textarea v-model="form.N2" class="input" maxlength="1000000"></textarea>
           </div>
         </div>
         </div>
         <p v-if="formError" class="form-error">{{ formError }}</p>
         <div class="modal-actions">
-          <button type="button" class="btn" @click="modalOpen = false">取消</button>
-          <button class="btn btn-primary" type="submit">保存</button>
+          <button type="button" class="btn" :disabled="saving" @click="modalOpen = false">取消</button>
+          <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </form>
     </div>
@@ -186,8 +192,8 @@
           <SelectDropdown v-model="batchForm.cat" :options="batchCatOptions" />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn" @click="batchOpen = false">取消</button>
-          <button class="btn btn-primary" type="submit">确定修改</button>
+          <button type="button" class="btn" :disabled="batchSaving" @click="batchOpen = false">取消</button>
+          <button class="btn btn-primary" type="submit" :disabled="batchSaving">{{ batchSaving ? '修改中…' : '确定修改' }}</button>
         </div>
       </form>
     </div>
@@ -267,6 +273,7 @@ import AdminShell from '../components/AdminShell.vue'
 import SelectDropdown from '../components/SelectDropdown.vue'
 import MonthPicker from '../components/MonthPicker.vue'
 import { showToast } from '../toast'
+import { confirmDialog } from '../confirm'
 
 const devices = ref<Device[]>([])
 const columns = ref<string[]>([])
@@ -323,6 +330,7 @@ const totalPages = ref(1)
 const tableWrap = ref<HTMLElement | null>(null)
 const modalOpen = ref(false)
 const editing = ref<Device | null>(null)
+const saving = ref(false)
 const formError = ref('')
 const tried = ref(false)
 const letters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
@@ -475,6 +483,7 @@ function openEdit(row: Device) {
 }
 
 async function save() {
+  if (saving.value) return
   tried.value = true
   const missing: string[] = []
   if (!form.value.TAG.trim()) missing.push('TAG')
@@ -485,6 +494,7 @@ async function save() {
     formError.value = `请填写必填项：${missing.join('、')}`
     return
   }
+  saving.value = true
   formError.value = ''
   let savedSn = ''
   try {
@@ -501,11 +511,19 @@ async function save() {
     loadTypeCategories()
   } catch (e: any) {
     showToast(e.response?.data?.message || '保存失败，请稍后重试', { type: 'error' })
+  } finally {
+    saving.value = false
   }
 }
 
 async function remove(row: Device) {
-  if (!confirm('确定删除该资产？')) return
+  const ok = await confirmDialog({
+    title: '删除资产',
+    message: `确定删除资产 ${row.SN}？\n删除后不可恢复。`,
+    confirmText: '删除',
+    danger: true
+  })
+  if (!ok) return
   try {
     await http.delete(`/admin/devices/${row.ID}`)
     showToast(`资产 ${row.SN} 已删除`)
@@ -518,6 +536,7 @@ async function remove(row: Device) {
 const selectedIds = ref<number[]>([])
 const batchOpen = ref(false)
 const batchForm = ref({ STATUS: '', TYPE: '', cat: '' })
+const batchSaving = ref(false)
 
 const allSelected = computed(() => devices.value.length > 0 && selectedIds.value.length === devices.value.length)
 const someSelected = computed(() => selectedIds.value.length > 0 && selectedIds.value.length < devices.value.length)
@@ -533,6 +552,8 @@ function openBatch() {
 }
 
 async function saveBatch() {
+  if (batchSaving.value) return
+  batchSaving.value = true
   const payload: Record<string, unknown> = { ids: [...selectedIds.value] }
   if (batchForm.value.STATUS !== '') payload.STATUS = Number(batchForm.value.STATUS)
   if (batchForm.value.TYPE !== '') payload.TYPE = batchForm.value.TYPE
@@ -547,6 +568,8 @@ async function saveBatch() {
     loadDevices()
   } catch (e: any) {
     showToast(e.response?.data?.message || '批量修改失败，请稍后重试', { type: 'error' })
+  } finally {
+    batchSaving.value = false
   }
 }
 
@@ -849,12 +872,19 @@ function validateImportMatrix(matrix: any[][]): { rows: Record<string, unknown>[
     const time = text(record.TIME)
     if (!timePattern.test(time)) errors.push({ row: rowNumber, message: 'TIME 格式必须为 YYYY-MM，且月份在 01-12 之间' })
 
+    const note = text(record.NOTE)
+    const n1 = text(record.N1)
+    const n2 = text(record.N2)
+    if (note.length > 1000000) errors.push({ row: rowNumber, message: 'NOTE 长度超出限制' })
+    if (n1.length > 1000000) errors.push({ row: rowNumber, message: 'N1 长度超出限制' })
+    if (n2.length > 1000000) errors.push({ row: rowNumber, message: 'N2 长度超出限制' })
+
     record.TAG = tag
     record.TYPE = typeCode
     record.TIME = time
-    record.NOTE = text(record.NOTE)
-    record.N1 = text(record.N1)
-    record.N2 = text(record.N2)
+    record.NOTE = note
+    record.N1 = n1
+    record.N2 = n2
     rows.push(record)
   })
 
@@ -964,7 +994,40 @@ onBeforeUnmount(() => {
   transition: color var(--transition);
 }
 :deep(table th), :deep(table td) { text-align: center; }
-:deep(.cell-actions) { justify-content: center; }
+:deep(.cell-actions) { 
+  justify-content: center; 
+  gap: 6px;
+}
+:deep(.cell-actions .btn:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface-1);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.btn-tooltip-wrap.frozen:hover .btn-tooltip {
+  opacity: 1;
+}
 .th-sort:hover { color: var(--ink); }
 .sort-arrow { font-size: 11px; }
 .th-actions { text-align: center; }

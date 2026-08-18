@@ -49,7 +49,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 
 - 前端：Vue 3 + Vite + TypeScript + Vue Router，Nginx 托管静态文件并反代 `/api`。
 - 后端：Node.js + Express + TypeScript，提供 REST JSON API。
-- 数据库：MySQL 8，使用 `device` 与 `category` 表。
+- 数据库：MySQL 8，使用 `device`、`category` 与 `website_setting` 表。
 - 部署：Docker Compose；生产环境默认复用已有 MySQL 容器，只部署 `frontend` 和 `backend`。
 
 ## 目录结构
@@ -100,10 +100,21 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
   - `TIME` VARCHAR(15)，格式 `YYYY-MM`。
   - `NOTE`、`N1`、`N2` MEDIUMTEXT。
   - `STATUS` TINYINT，状态码：`1` 已登记，`0` 丢失，默认 `1`。
+  - `IS_CLOSED` TINYINT，遗失办理状态：`0` 待处理，`1` 已办结，默认 `0`，索引 `idx_closed`。
   - `SHOW_NOTE` / `SHOW_N1` / `SHOW_N2` TINYINT，对应字段是否在查询页展示，`1` 展示，`0` 隐藏。
+- `lost_record`（遗失记录表，同一资产可有多条记录）
+  - `ID` INT 主键，自增。
+  - `DEVICE_ID` INT，关联 `device.ID`。
+  - `SN` VARCHAR(15)，资产序列号。
+  - `LOST_TIME` DATETIME，登记时间：网页点击上报的时刻，数据库默认当前时间戳。
+  - `CLOSED_TIME` DATETIME，办结时间，未办结为 NULL。
+  - `STATUS` TINYINT，记录状态：`0` 待处理，`1` 已办结。
 - `category`
   - `name` VARCHAR(50) 主键，用于保存空类别。
   - `code` VARCHAR(2)，两位类别识别码，唯一索引 `uq_category_code`，从 `01` 开始分配。
+- `website_setting`
+  - `setting_key` VARCHAR(50) 主键。
+  - `setting_value` MEDIUMTEXT，保存网站标题（`site_title`）、联系电话（`contact_phone`）、联系邮箱（`contact_email`）、通知开关（`enable_sms` / `enable_email`，`1` 显示 `0` 隐藏）、管理员密码（`admin_pass`，scrypt 加盐哈希）等设置。
 
 ## API 路由
 
@@ -111,6 +122,9 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 
 - `POST /api/auth/login`
 - `GET /api/devices/:sn`
+- `POST /api/devices/:sn/found`（前台上报拾到：创建遗失记录并将资产标记为丢失）
+- `POST /api/devices/:sn/recover`（前台恢复：验证管理员密码后，办结该资产待处理遗失记录，将丢失资产恢复为已登记并标记已办结）
+- `GET /api/settings`
 
 后台接口，需 `Authorization: Bearer <token>`：
 
@@ -119,12 +133,19 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - `PUT /api/admin/devices/:id`
 - `GET /api/admin/devices/export`（支持 CSV/JSON，可按筛选结果或选中 ID 导出）
 - `POST /api/admin/devices/import`（批量导入，类别识别码校验，自动生成 ID 与 SN）
-- `POST /api/admin/devices/batch-update`（批量修改 STATUS / TYPE / 分类）
-- `DELETE /api/admin/devices/:id`
+- `POST /api/admin/devices/batch-update`（批量修改 STATUS / TYPE / 分类；包含丢失资产时禁止修改类别）
+- `DELETE /api/admin/devices/:id`（丢失状态的资产禁止删除，返回 403）
+- `GET /api/admin/lost-devices`（待处理遗失记录：lost_record.STATUS=0）
+- `POST /api/admin/lost-devices/:id/close`（办结遗失记录：记录置为已办结；该资产无其他待处理记录时恢复为已登记）
+- `GET /api/admin/lost-devices/closed`（已办结遗失记录历史，同一资产可有多条）
+- `GET /api/admin/stats`（后台统计数据）
 - `GET /api/admin/categories`
 - `POST /api/admin/categories`
 - `PUT /api/admin/categories/:name`
 - `DELETE /api/admin/categories/:name`
+- `GET /api/admin/settings`
+- `PUT /api/admin/settings`
+- `POST /api/admin/settings/password`（修改管理员密码：验证当前密码后写入数据库，优先于环境变量 `ADMIN_PASS`）
 - `GET /api/health`
 
 ## 核心业务规则
@@ -141,10 +162,19 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 导入/导出单次行数上限：导入 `5000` 行，导出 `20000` 行。
 - 资产列表首页按页面可用高度自动计算并固定显示可容纳项数，首次打开、返回页面、切回资产列表时都会重新适配。
 - 前端表格排序、搜索、分类筛选参数统一通过 query string 传给后端。
+- 遗失资产（`STATUS=0`）在资产列表中冻结：前端将“修改/删除”按钮置灰禁用，鼠标悬停按钮显示 tooltip「物品遗失暂时无法操作」，不显示额外警示图标，后端 `PUT /api/admin/devices/:id` 与 `DELETE /api/admin/devices/:id` 返回 403。
+- 状态改为丢失（`STATUS=0`）时，创建一条遗失记录（登记时间为网页上报时刻，数据库时间戳，统一按北京时间 UTC+8 展示）并重置 `IS_CLOSED=0`，确保该资产重新出现在“遗失资产-待处理”列表。
+- 遗失资产办结（`POST /api/admin/lost-devices/:id/close`）时将该条遗失记录置为已办结并记录办结时间；该资产无其他待处理记录时设置 `IS_CLOSED=1` 且 `STATUS=1`（恢复为已登记），多次遗失的记录全部保留在“已办结”历史中。
+- 查询页（`PublicLookup.vue`）对丢失资产显示“恢复已登记（失主专用）”按钮：输入管理员密码验证通过后，通过 `POST /api/devices/:sn/recover` 办结该资产待处理遗失记录，并将资产恢复为 `STATUS=1`、`IS_CLOSED=1`，无需登录后台。
+- 查询页对已登记资产显示“我捡到了这件物品”按钮：确认弹窗后通过 `POST /api/devices/:sn/found` 上报拾到，创建遗失记录并将资产状态更新为丢失，随后通知失主，弹窗展示短信/邮箱两种联系失主方式（外部不单独显示联系按钮）。
+- 查询页短信为预设内容（“XXX物品遗落，请联系我…请具体告知拾取位置及如何找回”），邮箱通过邮件客户端发送；联系方式（电话/邮箱）来自 `website_setting`。
+- 查询页联系失主按钮由 `enable_sms` / `enable_email` 开关控制（`1` 显示，`0` 隐藏），且需同时填写对应号码/邮箱才显示。
+- 管理员密码可在“网站管理”页在线修改：使用 scrypt 加盐哈希存入 `website_setting.admin_pass`，优先于环境变量 `ADMIN_PASS`，修改后立即生效（登录与前台“恢复已登记”均生效）。
 
 ## 安全要求
 
 - 后台 API 使用 JWT Bearer Token 鉴权。
+- 前台恢复接口（`POST /api/devices/:sn/recover`）使用管理员密码（`config.adminPass`）校验，密码错误返回 401，不暴露其他信息。
 - 所有 SQL 使用参数绑定，禁止字符串拼接。
 - API 返回统一 JSON，错误信息不暴露数据库细节。
 - 生产环境必须修改 `JWT_SECRET`、`ADMIN_USER`、`ADMIN_PASS`、数据库密码。
@@ -155,8 +185,13 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - Vue 3 `<script setup lang="ts">`。
 - 页面文件放在 `frontend/src/views/`。
 - API 请求统一通过 `frontend/src/api/http.ts` 的 `http` 实例。
-- 主题使用 `data-theme` 与 CSS 变量，暗色为默认。
+- 主题使用 `data-theme` 与 CSS 变量，暗色为默认，支持亮/暗切换（`localStorage` 键为 `qr-theme`，亮色与暗色设计保持一致）。
+- 后台左侧 Tab 包含：资产列表、遗失资产（待处理有图标提醒，已办结无图标）、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
+- 查询页提示词精简为仅“通知”类按钮；联系失主按钮仅在上报拾到后以弹窗形式出现。
+- 所有需要确认的操作（删除、修改、办结等）一律使用自定义确认弹窗：`frontend/src/confirm.ts` 的 `confirmDialog()` + `frontend/src/components/ConfirmDialog.vue`（已挂载于 `App.vue`），禁止使用浏览器原生 `confirm()` / `alert()`。
+- 页面所有时间展示统一为北京时间（UTC+8），由后端格式化后直接展示，前端不做时区转换。
 - `xlsx` 只在导入/导出操作时动态 `import()`，不要全局静态引入。
+- 构建性能约定：第三方库按 `vue-vendor`（vue、vue-router）、`http-client`（axios）分包；`nginx.conf` 开启 gzip 压缩，`/assets/` 带哈希资源使用 `immutable` 长缓存，`index.html` 不缓存。
 - 前端仓库不保留 `package-lock.json`；Dockerfile 只复制 `package.json`，避免 Windows lockfile 导致 Linux Rollup 原生依赖缺失。
 
 ## 后端约定
@@ -164,6 +199,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - TypeScript + Express，路由按资源拆分。
 - 相对导入使用 `.js` 后缀，符合 `NodeNext`。
 - 数据库连接通过 `backend/src/db.ts` 的 `pool`。
+- 时间统一以 UTC 存储（mysql2 `timezone: 'Z'`，连接会话执行 `SET time_zone='+00:00'`），接口输出统一转换为北京时间（UTC+8），格式 `YYYY-MM-DD HH:mm`。
 - 表结构变更同步维护 `backend/src/db.ts` 与 `docker/mysql/init/01-init.sql`。
 - JSON 请求体上限使用 `express.json({ limit: '15mb' })`。
 - 涉及 ID/SN 分配的写操作（导入、新建、批量修改）使用 MySQL advisory lock `qrservice_device_write` 串行化。

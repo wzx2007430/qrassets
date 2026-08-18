@@ -37,10 +37,19 @@ export interface Device {
   SHOW_NOTE: number
   SHOW_N1: number
   SHOW_N2: number
+  IS_CLOSED: number
 }
 
 export interface Category {
   name: string
   code: string
   count: number
+}
+
+export interface SiteSettings {
+  site_title: string
+  contact_phone: string
+  contact_email: string
+  enable_sms: string
+  enable_email: string
 }

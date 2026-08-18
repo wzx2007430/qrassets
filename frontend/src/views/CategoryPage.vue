@@ -19,8 +19,10 @@
           <span class="name mono">{{ item.name }}</span>
           <span class="count">{{ item.count }} 条资产</span>
           <div class="actions">
-            <button class="btn btn-ghost btn-sm" @click="rename(item)">重命名</button>
-            <button class="btn btn-danger btn-sm" @click="remove(item)">删除</button>
+            <button class="btn btn-ghost btn-sm" :disabled="saving || deletingName === item.name" @click="rename(item)">重命名</button>
+            <button class="btn btn-danger btn-sm" :disabled="saving || deletingName === item.name" @click="remove(item)">
+              {{ deletingName === item.name ? '删除中…' : '删除' }}
+            </button>
           </div>
         </div>
         <div v-if="!categories.length" class="empty-card">
@@ -38,8 +40,8 @@
           <input v-model="name" class="input mono" maxlength="50" required placeholder="例如：A" />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn" @click="modalOpen = false">取消</button>
-          <button class="btn btn-primary" type="submit">保存</button>
+          <button type="button" class="btn" :disabled="saving" @click="modalOpen = false">取消</button>
+          <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </form>
     </div>
@@ -51,11 +53,14 @@ import { onMounted, ref } from 'vue'
 import { http, type Category } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
 import { showToast } from '../toast'
+import { confirmDialog } from '../confirm'
 
 const categories = ref<Category[]>([])
 const modalOpen = ref(false)
 const name = ref('')
 const editingName = ref('')
+const saving = ref(false)
+const deletingName = ref('')
 
 async function load() {
   const { data } = await http.get('/admin/categories')
@@ -75,6 +80,8 @@ function rename(item: Category) {
 }
 
 async function save() {
+  if (saving.value) return
+  saving.value = true
   try {
     if (editingName.value) {
       await http.put(`/admin/categories/${encodeURIComponent(editingName.value)}`, { name: name.value })
@@ -86,17 +93,29 @@ async function save() {
     load()
   } catch (e: any) {
     showToast(e.response?.data?.message || '保存失败，请稍后重试', { type: 'error' })
+  } finally {
+    saving.value = false
   }
 }
 
 async function remove(item: Category) {
-  if (!confirm(`确定删除“${item.name}”？相关资产将变为没有类别。`)) return
+  if (saving.value || deletingName.value) return
+  const ok = await confirmDialog({
+    title: '删除类别',
+    message: `确定删除“${item.name}”？\n相关资产将变为没有类别。`,
+    confirmText: '删除',
+    danger: true
+  })
+  if (!ok) return
+  deletingName.value = item.name
   try {
     await http.delete(`/admin/categories/${encodeURIComponent(item.name)}`)
     showToast(`类别「${item.name}」已删除`)
     load()
   } catch (e: any) {
     showToast(e.response?.data?.message || '删除失败，请稍后重试', { type: 'error' })
+  } finally {
+    deletingName.value = ''
   }
 }
 

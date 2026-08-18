@@ -1,20 +1,42 @@
 import { Router } from 'express'
 import { pool } from '../db.js'
 import { requireAuth } from '../auth.js'
+import { verifyAdminPass } from '../admin-pass.js'
 
 export const devicesRouter = Router()
 
 const DEVICE_COLUMNS = ['ID', 'SN', 'TAG', 'TYPE', 'TIME', 'STATUS', 'NOTE', 'N1', 'N2', 'SHOW_NOTE', 'SHOW_N1', 'SHOW_N2']
 const IMPORT_ROW_LIMIT = 5000
 const EXPORT_ROW_LIMIT = 20000
+const BATCH_ROW_LIMIT = 5000
+const SEARCH_QUERY_LIMIT = 100
+const TAG_LENGTH_LIMIT = 255
+const LONG_TEXT_LENGTH_LIMIT = 1000000
 const SN_NO_LIMIT = 9999
 const DEVICE_WRITE_LOCK = 'qrservice_device_write'
 const TIME_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+const SN_PATTERN = /^W[A-Za-z]\d{4}[A-Za-z]{3}$/
 
 type DeviceQuery = { whereSql: string; params: any[]; sort: string; dir: 'ASC' | 'DESC' }
 
+function toPositiveInt(value: unknown, fallback: number, max?: number) {
+  const raw = typeof value === 'string' ? value : String(value ?? '')
+  const parsed = Number(raw)
+  if (!Number.isInteger(parsed) || parsed <= 0) return fallback
+  return max !== undefined && parsed > max ? max : parsed
+}
+
+function escapeLike(value: string) {
+  return value.replace(/[!%_]/g, '!$&')
+}
+
 function buildDeviceQuery(req: any): DeviceQuery {
   const q = String(req.query.q || '').trim()
+  if (q.length > SEARCH_QUERY_LIMIT) {
+    const err = new Error(`搜索关键词不能超过 ${SEARCH_QUERY_LIMIT} 个字符`) as any
+    err.statusCode = 400
+    throw err
+  }
   const cat = String(req.query.cat || '').trim().toUpperCase()
   const typeFilter = String(req.query.type || '').trim()
   const timeFilter = String(req.query.time || '').trim()
@@ -25,8 +47,8 @@ function buildDeviceQuery(req: any): DeviceQuery {
   const where: string[] = []
   const params: any[] = []
   if (q) {
-    where.push('(ID LIKE ? OR SN LIKE ? OR TAG LIKE ? OR TYPE LIKE ? OR TIME LIKE ? OR NOTE LIKE ? OR N1 LIKE ? OR N2 LIKE ?)')
-    const like = `%${q}%`
+    where.push("(ID LIKE ? ESCAPE '!' OR SN LIKE ? ESCAPE '!' OR TAG LIKE ? ESCAPE '!' OR TYPE LIKE ? ESCAPE '!' OR TIME LIKE ? ESCAPE '!' OR NOTE LIKE ? ESCAPE '!' OR N1 LIKE ? ESCAPE '!' OR N2 LIKE ? ESCAPE '!')")
+    const like = `%${escapeLike(q)}%`
     params.push(like, like, like, like, like, like, like, like)
   }
   if (/^[A-Z]$/.test(cat)) {
@@ -116,6 +138,9 @@ devicesRouter.get('/export', requireAuth, async (req, res, next) => {
     const ids = idsRaw
       ? [...new Set(idsRaw.split(',').map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))]
       : []
+    if (ids.length > EXPORT_ROW_LIMIT) {
+      return res.status(413).json({ message: `导出选中数据超过 ${EXPORT_ROW_LIMIT} 行，请缩小选择范围` })
+    }
     const query = buildDeviceQuery(req)
     const whereSql = ids.length ? 'WHERE ID IN (?)' : query.whereSql
     const params = ids.length ? [ids] : query.params
@@ -150,7 +175,7 @@ devicesRouter.get('/export', requireAuth, async (req, res, next) => {
     }
 
     const csv = '\uFEFF' + [header, ...exportRows.map((row) => header.map((key) => (row as any)[key]))].map((cols) => cols.map(csvCell).join(',')).join('\r\n')
-    const date = new Date().toISOString().slice(0, 10)
+    const date = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
     res.setHeader('Content-Type', 'text/csv; charset=utf-8')
     res.setHeader('Content-Disposition', `attachment; filename="assets-${date}.csv"`)
     res.send(csv)
@@ -185,7 +210,7 @@ devicesRouter.post('/import', requireAuth, async (req, res, next) => {
       try {
         const tag = importText(raw.TAG)
         if (!tag) throw new Error('TAG 不能为空')
-        if (tag.length > 255) throw new Error('TAG 长度不能超过 255 个字符')
+        if (tag.length > TAG_LENGTH_LIMIT) throw new Error(`TAG 长度不能超过 ${TAG_LENGTH_LIMIT} 个字符`)
 
         const rawTypeCode = importText(raw.TYPE)
         const typeCode = /^\d{1,2}$/.test(rawTypeCode) ? rawTypeCode.padStart(2, '0') : rawTypeCode
@@ -196,13 +221,20 @@ devicesRouter.post('/import', requireAuth, async (req, res, next) => {
         const time = importText(raw.TIME)
         if (!TIME_PATTERN.test(time)) throw new Error('TIME 格式必须为 YYYY-MM，且月份在 01-12 之间')
 
+        const note = importText(raw.NOTE)
+        const n1 = importText(raw.N1)
+        const n2 = importText(raw.N2)
+        if (note.length > LONG_TEXT_LENGTH_LIMIT) throw new Error('NOTE 长度超出限制')
+        if (n1.length > LONG_TEXT_LENGTH_LIMIT) throw new Error('N1 长度超出限制')
+        if (n2.length > LONG_TEXT_LENGTH_LIMIT) throw new Error('N2 长度超出限制')
+
         normalized.push({
           tag,
           type,
           time,
-          note: importText(raw.NOTE),
-          n1: importText(raw.N1),
-          n2: importText(raw.N2)
+          note,
+          n1,
+          n2
         })
       } catch (err: any) {
         errors.push({ row: rowNumber, message: err?.message || '数据格式不正确' })
@@ -300,8 +332,8 @@ devicesRouter.get('/:sn', async (req, res, next) => {
 
 devicesRouter.get('/', requireAuth, async (req, res, next) => {
   try {
-    const page = Math.max(1, Number(req.query.page || 1))
-    const limit = Math.min(5000, Math.max(1, Number(req.query.limit || 20)))
+    const page = toPositiveInt(req.query.page, 1)
+    const limit = toPositiveInt(req.query.limit, 20, 5000)
     const { whereSql, params, sort, dir } = buildDeviceQuery(req)
 
     const [countRows] = await pool.query<any[]>(`SELECT COUNT(*) AS cnt FROM device ${whereSql}`, params)
@@ -356,11 +388,26 @@ devicesRouter.post('/', requireAuth, async (req, res, next) => {
     if (!/^[A-Z]$/.test(cat)) {
       return res.status(400).json({ message: '标签类别必须是 A-Z 字母' })
     }
+    if (!tag) {
+      return res.status(400).json({ message: 'TAG 不能为空' })
+    }
+    if (tag.length > TAG_LENGTH_LIMIT) {
+      return res.status(400).json({ message: `TAG 长度不能超过 ${TAG_LENGTH_LIMIT} 个字符` })
+    }
+    if (!type) {
+      return res.status(400).json({ message: 'TYPE 不能为空' })
+    }
     if (type.length > 50) {
       return res.status(400).json({ message: 'TYPE 长度不能超过 50 个字符' })
     }
-    if (time && !TIME_PATTERN.test(time)) {
+    if (!time) {
+      return res.status(400).json({ message: 'TIME 不能为空' })
+    }
+    if (!TIME_PATTERN.test(time)) {
       return res.status(400).json({ message: 'TIME 格式必须为 YYYY-MM，且月份在 01-12 之间' })
+    }
+    if (note.length > LONG_TEXT_LENGTH_LIMIT || n1.length > LONG_TEXT_LENGTH_LIMIT || n2.length > LONG_TEXT_LENGTH_LIMIT) {
+      return res.status(400).json({ message: 'NOTE / N1 / N2 内容长度超出限制' })
     }
 
     const conn = await pool.getConnection()
@@ -401,6 +448,9 @@ devicesRouter.post('/', requireAuth, async (req, res, next) => {
 devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
   try {
     const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: '资产 ID 格式不正确' })
+    }
     const type = String(req.body?.TYPE || '').trim()
     const tag = String(req.body?.TAG || '').trim()
     const time = String(req.body?.TIME || '').trim()
@@ -412,26 +462,67 @@ devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
     const showN1 = req.body?.SHOW_N1 === 0 || req.body?.SHOW_N1 === '0' ? 0 : 1
     const showN2 = req.body?.SHOW_N2 === 0 || req.body?.SHOW_N2 === '0' ? 0 : 1
 
+    if (!tag) {
+      return res.status(400).json({ message: 'TAG 不能为空' })
+    }
+    if (tag.length > TAG_LENGTH_LIMIT) {
+      return res.status(400).json({ message: `TAG 长度不能超过 ${TAG_LENGTH_LIMIT} 个字符` })
+    }
+    if (!type) {
+      return res.status(400).json({ message: 'TYPE 不能为空' })
+    }
     if (type.length > 50) {
       return res.status(400).json({ message: 'TYPE 长度不能超过 50 个字符' })
     }
-    if (time && !TIME_PATTERN.test(time)) {
+    if (!time) {
+      return res.status(400).json({ message: 'TIME 不能为空' })
+    }
+    if (!TIME_PATTERN.test(time)) {
       return res.status(400).json({ message: 'TIME 格式必须为 YYYY-MM，且月份在 01-12 之间' })
     }
+    if (note.length > LONG_TEXT_LENGTH_LIMIT || n1.length > LONG_TEXT_LENGTH_LIMIT || n2.length > LONG_TEXT_LENGTH_LIMIT) {
+      return res.status(400).json({ message: 'NOTE / N1 / N2 内容长度超出限制' })
+    }
     // SN 一经生成则唯一不变：保留数据库原值，忽略请求中的 SN
-    const [snRows] = await pool.query<any[]>('SELECT SN FROM device WHERE ID = ?', [id])
+    const [snRows] = await pool.query<any[]>('SELECT SN, STATUS FROM device WHERE ID = ?', [id])
     if (!snRows.length) {
       return res.status(404).json({ message: '未找到该资产' })
     }
     const sn = snRows[0].SN
-    await pool.query(
-      'UPDATE device SET TAG=?, TYPE=?, TIME=?, NOTE=?, N1=?, N2=?, STATUS=?, SHOW_NOTE=?, SHOW_N1=?, SHOW_N2=? WHERE ID=?',
-      [tag, type, time, note, n1, n2, status, showNote, showN1, showN2, id]
-    )
-    if (type) {
-      await pool.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
+    const currentStatus = snRows[0].STATUS
+    
+    // 冻结检查：丢失状态的资产不允许修改
+    if (currentStatus === 0) {
+      return res.status(403).json({ message: '该资产已标记为丢失，处于冻结状态，无法修改' })
     }
-    res.json({ ok: true })
+    
+    // 当状态改为丢失 (STATUS=0) 时，自动重置 IS_CLOSED=0，以便再次出现在待处理列表
+    const isClosed = status === 0 ? 0 : null
+    const updateSql = isClosed !== null
+      ? 'UPDATE device SET TAG=?, TYPE=?, TIME=?, NOTE=?, N1=?, N2=?, STATUS=?, IS_CLOSED=?, SHOW_NOTE=?, SHOW_N1=?, SHOW_N2=? WHERE ID=?'
+      : 'UPDATE device SET TAG=?, TYPE=?, TIME=?, NOTE=?, N1=?, N2=?, STATUS=?, SHOW_NOTE=?, SHOW_N1=?, SHOW_N2=? WHERE ID=?'
+    const updateParams = isClosed !== null
+      ? [tag, type, time, note, n1, n2, status, isClosed, showNote, showN1, showN2, id]
+      : [tag, type, time, note, n1, n2, status, showNote, showN1, showN2, id]
+    const conn = await pool.getConnection()
+    try {
+      await conn.beginTransaction()
+      await conn.query(updateSql, updateParams)
+      if (status === 0) {
+        // 状态改为丢失时创建一条遗失记录，登记时间为数据库当前时间
+        await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [id, sn])
+      }
+      if (type) {
+        await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
+      }
+      await conn.commit()
+      res.json({ ok: true })
+    } catch (err) {
+      await conn.rollback().catch(() => {})
+      throw err
+    } finally {
+      conn.release()
+    }
   } catch (err) {
     next(err)
   }
@@ -444,6 +535,9 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
       : []
     if (!ids.length) {
       return res.status(400).json({ message: '请选择要修改的资产' })
+    }
+    if (ids.length > BATCH_ROW_LIMIT) {
+      return res.status(400).json({ message: `单次最多修改 ${BATCH_ROW_LIMIT} 项资产` })
     }
 
     const body = req.body || {}
@@ -479,7 +573,12 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
       for (const row of rows) {
         let sn = row.SN
         if (cat && cat !== String(row.SN || '').charAt(1).toUpperCase()) {
-          sn = `W${cat}${String(row.SN).slice(2)}`
+          const currentSn = String(row.SN || '')
+          if (!SN_PATTERN.test(currentSn)) {
+            await conn.rollback()
+            return res.status(400).json({ message: `资产 ${row.SN} 的 SN 格式异常，无法修改标签类别` })
+          }
+          sn = `W${cat}${currentSn.slice(2)}`
           const [dup] = await conn.query<any[]>(
             'SELECT ID FROM device WHERE SN = ? AND ID <> ?',
             [sn, row.ID]
@@ -491,10 +590,23 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
         }
         const newStatus = hasStatus ? Number(body.STATUS) : Number(row.STATUS)
         const newType = type ? type : row.TYPE
-        await conn.query(
-          'UPDATE device SET SN = ?, STATUS = ?, TYPE = ? WHERE ID = ?',
-          [sn, newStatus, newType, row.ID]
-        )
+        const oldStatus = Number(row.STATUS)
+        // 状态变为丢失时重置 IS_CLOSED=0，恢复已登记时置 1
+        const isClosed = newStatus === 0 ? 0 : (oldStatus === 0 ? 1 : null)
+        const updateSql = isClosed !== null
+          ? 'UPDATE device SET SN = ?, STATUS = ?, IS_CLOSED = ?, TYPE = ? WHERE ID = ?'
+          : 'UPDATE device SET SN = ?, STATUS = ?, TYPE = ? WHERE ID = ?'
+        const updateParams = isClosed !== null
+          ? [sn, newStatus, isClosed, newType, row.ID]
+          : [sn, newStatus, newType, row.ID]
+        await conn.query(updateSql, updateParams)
+        if (newStatus === 0 && oldStatus !== 0) {
+          // 批量改为丢失时创建遗失记录
+          await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [row.ID, row.SN])
+        } else if (newStatus === 1 && oldStatus === 0) {
+          // 批量恢复已登记时，办结该资产所有待处理遗失记录
+          await conn.query('UPDATE lost_record SET STATUS = 1, CLOSED_TIME = NOW() WHERE DEVICE_ID = ? AND STATUS = 0', [row.ID])
+        }
       }
 
       if (type) {
@@ -517,9 +629,100 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
 devicesRouter.delete('/:id', requireAuth, async (req, res, next) => {
   try {
     const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: '资产 ID 格式不正确' })
+    }
+    const [rows] = await pool.query<any[]>('SELECT ID, STATUS FROM device WHERE ID=?', [id])
+    if (!rows.length) {
+      return res.status(404).json({ message: '未找到该资产' })
+    }
+    
+    // 冻结检查：丢失状态的资产不允许删除
+    if (rows[0].STATUS === 0) {
+      return res.status(403).json({ message: '该资产已标记为丢失，处于冻结状态，无法删除' })
+    }
+    
     await pool.query('DELETE FROM device WHERE ID=?', [id])
     res.json({ ok: true })
   } catch (err) {
     next(err)
   }
 })
+
+// 前台上报拾到：创建遗失记录（登记时间为数据库时间戳）并标记资产为丢失
+devicesRouter.post('/:sn/found', async (req, res, next) => {
+  try {
+    const sn = String(req.params.sn || '').trim()
+    if (!sn) {
+      return res.status(400).json({ message: '资产序列号不能为空' })
+    }
+    const [rows] = await pool.query<any[]>('SELECT ID, SN, STATUS FROM device WHERE SN = ? LIMIT 1', [sn])
+    if (!rows.length) {
+      return res.status(404).json({ message: '未找到该资产信息' })
+    }
+    const device = rows[0]
+    if (Number(device.STATUS) !== 1) {
+      return res.status(400).json({ message: '该资产当前状态不是已登记，无法上报拾到' })
+    }
+    const conn = await pool.getConnection()
+    try {
+      await conn.beginTransaction()
+      await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [device.ID, device.SN])
+      await conn.query('UPDATE device SET STATUS = 0, IS_CLOSED = 0 WHERE ID = ?', [device.ID])
+      await conn.commit()
+      res.json({ ok: true, message: '已上报拾到，该物品已标记为丢失' })
+    } catch (err) {
+      await conn.rollback().catch(() => {})
+      throw err
+    } finally {
+      conn.release()
+    }
+  } catch (err) {
+    next(err)
+  }
+})
+
+devicesRouter.post('/:sn/recover', async (req, res, next) => {
+  try {
+    const sn = String(req.params.sn).trim();
+    if (!sn) {
+      return res.status(400).json({ message: '资产序列号不能为空' });
+    }
+    
+    const [rows] = await pool.query<any[]>('SELECT * FROM device WHERE SN=?', [sn]);
+    if (!rows || !rows.length) {
+      return res.status(404).json({ message: '未找到该资产' });
+    }
+    
+    const device = rows[0];
+    
+    // 只允许恢复丢失状态的资产
+    if (device.STATUS !== 0) {
+      return res.status(400).json({ message: '该资产当前状态不是丢失，无法恢复' });
+    }
+    
+    // 验证密码（从请求体中获取，支持数据库自定义密码或环境变量默认密码）
+    const { password } = req.body;
+    if (!(await verifyAdminPass(String(password || '')))) {
+      return res.status(401).json({ message: '密码验证失败' });
+    }
+    
+    const conn = await pool.getConnection()
+    try {
+      await conn.beginTransaction()
+      // 办结该资产所有待处理遗失记录
+      await conn.query('UPDATE lost_record SET STATUS = 1, CLOSED_TIME = NOW() WHERE DEVICE_ID = ? AND STATUS = 0', [device.ID])
+      // 恢复状态：STATUS=1 (已登记), IS_CLOSED=1 (已办结)
+      await conn.query('UPDATE device SET STATUS = 1, IS_CLOSED = 1 WHERE ID = ?', [device.ID])
+      await conn.commit()
+      res.json({ ok: true, message: '资产已恢复为已登记状态，并标记为已办结' })
+    } catch (err) {
+      await conn.rollback().catch(() => {})
+      throw err
+    } finally {
+      conn.release()
+    }
+  } catch (err) {
+    next(err);
+  }
+});
