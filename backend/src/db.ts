@@ -24,21 +24,21 @@ function twoDigits(value: number) {
 export async function ensureCategoryCodes() {
   try {
     const [rows] = await pool.query<any[]>('SELECT name, code FROM category ORDER BY name')
-  const used = new Set<string>()
-  let next = 1
-  for (const row of rows) {
-    const current = String(row.code || '')
-    if (/^\d{2}$/.test(current) && !used.has(current)) {
-      used.add(current)
-      continue
+    const used = new Set<string>()
+    let next = 1
+    for (const row of rows) {
+      const current = String(row.code || '')
+      if (/^\d{2}$/.test(current) && !used.has(current)) {
+        used.add(current)
+        continue
+      }
+      while (next <= 99 && used.has(twoDigits(next))) next++
+      if (next > 99) throw new Error('类别数量超过 99 个，无法分配两位识别码')
+      const code = twoDigits(next)
+      await pool.query('UPDATE category SET code = ? WHERE name = ?', [code, row.name])
+      used.add(code)
+      next++
     }
-    while (next <= 99 && used.has(twoDigits(next))) next++
-    if (next > 99) throw new Error('类别数量超过 99 个，无法分配两位识别码')
-    const code = twoDigits(next)
-    await pool.query('UPDATE category SET code = ? WHERE name = ?', [code, row.name])
-    used.add(code)
-    next++
-  }
   } catch (err) {
     // 忽略错误，继续执行
     console.log('ensureCategoryCodes skipped due to:', (err as Error).message)

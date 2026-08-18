@@ -49,14 +49,14 @@
               <td class="mono">{{ row.LOST_TIME || '—' }}</td>
               <td class="mono">{{ row.CLOSED_TIME || '—' }}</td>
               <td>
-                <span class="status" :class="row.IS_CLOSED === 1 ? 'closed' : 'pending'">
+                <span class="status" :class="row.STATUS === 1 ? 'closed' : 'pending'">
                   <span class="dot"></span>
-                  {{ row.IS_CLOSED === 1 ? '已办结' : '待认领' }}
+                  {{ row.STATUS === 1 ? '已办结' : '待认领' }}
                 </span>
               </td>
               <td>
                 <div class="cell-actions">
-                  <button v-if="row.IS_CLOSED === 0" class="btn btn-sm btn-primary" @click="closeDevice(row)">
+                  <button v-if="row.STATUS === 0" class="btn btn-sm btn-primary" @click="closeDevice(row)">
                     办结
                   </button>
                   <button v-else class="btn btn-sm" @click="viewDetail(row)">

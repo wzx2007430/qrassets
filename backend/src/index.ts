@@ -3,13 +3,16 @@ import cors from 'cors'
 import { config } from './config.js'
 import { ensureSchema } from './db.js'
 import { authRouter } from './routes/auth.js'
-import { devicesRouter } from './routes/devices.js'
+import { devicesRouter, publicDevicesRouter } from './routes/devices.js'
 import { categoriesRouter } from './routes/categories.js'
 import { lostDevicesRouter } from './routes/lost-devices.js'
 import { statsRouter } from './routes/stats.js'
 import { adminSettingsRouter, publicSettingsRouter } from './routes/settings.js'
 
 const app = express()
+
+// 前端 nginx 反代时转发 X-Forwarded-For，保证 req.ip 为真实客户端 IP（限流依赖）
+app.set('trust proxy', 1)
 
 app.use(cors({ origin: config.corsOrigin }))
 app.use(express.json({ limit: '15mb' }))
@@ -19,7 +22,7 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.use('/api/auth', authRouter)
-app.use('/api/devices', devicesRouter)
+app.use('/api/devices', publicDevicesRouter)
 app.use('/api/admin/devices', devicesRouter)
 app.use('/api/admin/categories', categoriesRouter)
 app.use('/api/admin/stats', statsRouter)

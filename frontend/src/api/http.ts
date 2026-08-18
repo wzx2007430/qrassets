@@ -16,9 +16,15 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && location.pathname !== '/admin/login') {
+    // 仅后台接口 401 时跳转登录页，公开接口（如前台恢复密码错误）保持当前页面展示错误
+    if (
+      error.response?.status === 401 &&
+      String(error.config?.url || '').startsWith('/admin') &&
+      location.pathname !== '/admin/login'
+    ) {
       localStorage.removeItem('qr_token')
-      location.href = '/admin/login'
+      const redirect = encodeURIComponent(location.pathname + location.search)
+      location.href = `/admin/login?redirect=${redirect}`
     }
     return Promise.reject(error)
   }

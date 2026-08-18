@@ -189,7 +189,8 @@
         </div>
         <div class="field">
           <label class="field-label">标签类别</label>
-          <SelectDropdown v-model="batchForm.cat" :options="batchCatOptions" />
+          <SelectDropdown v-model="batchForm.cat" :options="batchCatOptions" :disabled="hasLostSelected" />
+          <p v-if="hasLostSelected" class="field-hint">所选资产包含丢失资产，无法修改标签类别</p>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn" :disabled="batchSaving" @click="batchOpen = false">取消</button>
@@ -540,6 +541,9 @@ const batchSaving = ref(false)
 
 const allSelected = computed(() => devices.value.length > 0 && selectedIds.value.length === devices.value.length)
 const someSelected = computed(() => selectedIds.value.length > 0 && selectedIds.value.length < devices.value.length)
+const hasLostSelected = computed(() =>
+  devices.value.some((d) => d.STATUS === 0 && selectedIds.value.includes(d.ID))
+)
 
 function toggleAll(e: Event) {
   const checked = (e.target as HTMLInputElement).checked
@@ -554,12 +558,16 @@ function openBatch() {
 async function saveBatch() {
   if (batchSaving.value) return
   batchSaving.value = true
-  const payload: Record<string, unknown> = { ids: [...selectedIds.value] }
-  if (batchForm.value.STATUS !== '') payload.STATUS = Number(batchForm.value.STATUS)
-  if (batchForm.value.TYPE !== '') payload.TYPE = batchForm.value.TYPE
-  if (batchForm.value.cat) payload.cat = batchForm.value.cat
-  if (Object.keys(payload).length === 1) return
   try {
+    if (batchForm.value.cat && hasLostSelected.value) {
+      showToast('所选资产包含丢失状态资产，无法批量修改标签类别', { type: 'error' })
+      return
+    }
+    const payload: Record<string, unknown> = { ids: [...selectedIds.value] }
+    if (batchForm.value.STATUS !== '') payload.STATUS = Number(batchForm.value.STATUS)
+    if (batchForm.value.TYPE !== '') payload.TYPE = batchForm.value.TYPE
+    if (batchForm.value.cat) payload.cat = batchForm.value.cat
+    if (Object.keys(payload).length === 1) return
     await http.post('/admin/devices/batch-update', payload)
     const count = selectedIds.value.length
     batchOpen.value = false

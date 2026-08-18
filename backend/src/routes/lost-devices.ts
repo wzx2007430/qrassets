@@ -38,7 +38,6 @@ function mapLostRecord(row: any) {
     LOST_TIME: formatDateTime(row.LOST_TIME),
     CLOSED_TIME: formatDateTime(row.CLOSED_TIME),
     STATUS: Number(row.STATUS),
-    IS_CLOSED: Number(row.STATUS),
     '标签类别': String(row.SN || '').charAt(1).toUpperCase() || ''
   }
 }

@@ -2,8 +2,12 @@ import { Router } from 'express'
 import { pool } from '../db.js'
 import { requireAuth } from '../auth.js'
 import { verifyAdminPass } from '../admin-pass.js'
+import { createRateLimiter } from '../rate-limit.js'
 
 export const devicesRouter = Router()
+export const publicDevicesRouter = Router()
+
+devicesRouter.use(requireAuth)
 
 const DEVICE_COLUMNS = ['ID', 'SN', 'TAG', 'TYPE', 'TIME', 'STATUS', 'NOTE', 'N1', 'N2', 'SHOW_NOTE', 'SHOW_N1', 'SHOW_N2']
 const IMPORT_ROW_LIMIT = 5000
@@ -14,6 +18,13 @@ const TAG_LENGTH_LIMIT = 255
 const LONG_TEXT_LENGTH_LIMIT = 1000000
 const SN_NO_LIMIT = 9999
 const DEVICE_WRITE_LOCK = 'qrservice_device_write'
+const SN_RETRY_LIMIT = 200
+const RECOVER_WINDOW_MS = 15 * 60 * 1000
+const RECOVER_MAX_ATTEMPTS = 5
+const FOUND_WINDOW_MS = 60 * 60 * 1000
+const FOUND_MAX_ATTEMPTS = 20
+const recoverLimiter = createRateLimiter(RECOVER_MAX_ATTEMPTS, RECOVER_WINDOW_MS)
+const foundLimiter = createRateLimiter(FOUND_MAX_ATTEMPTS, FOUND_WINDOW_MS)
 const TIME_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 const SN_PATTERN = /^W[A-Za-z]\d{4}[A-Za-z]{3}$/
 
@@ -132,7 +143,7 @@ function createImportSnRows(cat: string, normalized: any[], startNo: number) {
   })
 }
 
-devicesRouter.get('/export', requireAuth, async (req, res, next) => {
+devicesRouter.get('/export', async (req, res, next) => {
   try {
     const idsRaw = String(req.query.ids || '').trim()
     const ids = idsRaw
@@ -184,7 +195,7 @@ devicesRouter.get('/export', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.post('/import', requireAuth, async (req, res, next) => {
+devicesRouter.post('/import', async (req, res, next) => {
   try {
     const cat = importText(req.body?.cat).toUpperCase()
     if (!/^[A-Z]$/.test(cat)) {
@@ -261,7 +272,11 @@ devicesRouter.post('/import', requireAuth, async (req, res, next) => {
       const importRows = createImportSnRows(cat, normalized, startNo)
       const existingSns = await loadExistingSns(conn, importRows.map((row) => row.sn))
       for (const row of importRows) {
+        let retry = 0
         while (existingSns.has(row.sn)) {
+          if (retry++ >= SN_RETRY_LIMIT) {
+            throw new Error('SN 生成冲突，请调整数据后重试')
+          }
           row.sn = buildSn(cat, row.no)
         }
         existingSns.add(row.sn)
@@ -300,7 +315,7 @@ devicesRouter.post('/import', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.get('/:sn', async (req, res, next) => {
+publicDevicesRouter.get('/:sn', async (req, res, next) => {
   try {
     const sn = String(req.params.sn || '').trim()
     if (!sn) {
@@ -330,7 +345,7 @@ devicesRouter.get('/:sn', async (req, res, next) => {
   }
 })
 
-devicesRouter.get('/', requireAuth, async (req, res, next) => {
+devicesRouter.get('/', async (req, res, next) => {
   try {
     const page = toPositiveInt(req.query.page, 1)
     const limit = toPositiveInt(req.query.limit, 20, 5000)
@@ -371,7 +386,7 @@ devicesRouter.get('/', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.post('/', requireAuth, async (req, res, next) => {
+devicesRouter.post('/', async (req, res, next) => {
   try {
     const cat = String(req.body?.cat || 'A').trim().toUpperCase()
     const type = String(req.body?.TYPE || '').trim()
@@ -421,7 +436,13 @@ devicesRouter.post('/', requireAuth, async (req, res, next) => {
       const no = await getNextSnNo(conn, cat)
       let sn = buildSn(cat, no)
       const existingSns = await loadExistingSns(conn, [sn])
-      while (existingSns.has(sn)) sn = buildSn(cat, no)
+      let snRetry = 0
+      while (existingSns.has(sn)) {
+        if (snRetry++ >= SN_RETRY_LIMIT) {
+          throw new Error('SN 生成冲突，请稍后重试')
+        }
+        sn = buildSn(cat, no)
+      }
 
       await conn.query(
         'INSERT INTO device (ID, SN, TAG, TYPE, TIME, NOTE, N1, N2, STATUS, SHOW_NOTE, SHOW_N1, SHOW_N2) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -445,7 +466,7 @@ devicesRouter.post('/', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
+devicesRouter.put('/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     if (!Number.isInteger(id) || id <= 0) {
@@ -528,7 +549,7 @@ devicesRouter.put('/:id', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
+devicesRouter.post('/batch-update', async (req, res, next) => {
   try {
     const ids = Array.isArray(req.body?.ids)
       ? [...new Set(req.body.ids.map((n: any) => Number(n)).filter((n: number) => Number.isInteger(n) && n > 0))]
@@ -568,6 +589,12 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
       if (!rows.length) {
         await conn.rollback()
         return res.status(400).json({ message: '未找到选中的资产' })
+      }
+
+      // 冻结检查：批量包含丢失资产时禁止修改标签类别
+      if (cat && rows.some((row) => Number(row.STATUS) === 0)) {
+        await conn.rollback()
+        return res.status(403).json({ message: '所选资产包含丢失状态资产，无法批量修改标签类别' })
       }
 
       for (const row of rows) {
@@ -626,7 +653,7 @@ devicesRouter.post('/batch-update', requireAuth, async (req, res, next) => {
   }
 })
 
-devicesRouter.delete('/:id', requireAuth, async (req, res, next) => {
+devicesRouter.delete('/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     if (!Number.isInteger(id) || id <= 0) {
@@ -650,8 +677,16 @@ devicesRouter.delete('/:id', requireAuth, async (req, res, next) => {
 })
 
 // 前台上报拾到：创建遗失记录（登记时间为数据库时间戳）并标记资产为丢失
-devicesRouter.post('/:sn/found', async (req, res, next) => {
+publicDevicesRouter.post('/:sn/found', async (req, res, next) => {
   try {
+    // 每 IP 每小时最多 20 次，防止批量伪造遗失记录
+    const foundKey = req.ip || 'unknown'
+    const foundBlockMs = foundLimiter.blockMs(foundKey)
+    if (foundBlockMs > 0) {
+      return res.status(429).json({ message: '上报过于频繁，请稍后再试' })
+    }
+    foundLimiter.record(foundKey)
+
     const sn = String(req.params.sn || '').trim()
     if (!sn) {
       return res.status(400).json({ message: '资产序列号不能为空' })
@@ -682,8 +717,15 @@ devicesRouter.post('/:sn/found', async (req, res, next) => {
   }
 })
 
-devicesRouter.post('/:sn/recover', async (req, res, next) => {
+publicDevicesRouter.post('/:sn/recover', async (req, res, next) => {
   try {
+    // 每 IP 15 分钟内最多 5 次密码校验失败，防止在线暴力尝试管理员密码
+    const recoverKey = req.ip || 'unknown'
+    const recoverBlockMs = recoverLimiter.blockMs(recoverKey)
+    if (recoverBlockMs > 0) {
+      return res.status(429).json({ message: `尝试次数过多，请在 ${Math.ceil(recoverBlockMs / 60000)} 分钟后重试` })
+    }
+
     const sn = String(req.params.sn).trim();
     if (!sn) {
       return res.status(400).json({ message: '资产序列号不能为空' });
@@ -704,8 +746,10 @@ devicesRouter.post('/:sn/recover', async (req, res, next) => {
     // 验证密码（从请求体中获取，支持数据库自定义密码或环境变量默认密码）
     const { password } = req.body;
     if (!(await verifyAdminPass(String(password || '')))) {
+      recoverLimiter.record(recoverKey)
       return res.status(401).json({ message: '密码验证失败' });
     }
+    recoverLimiter.reset(recoverKey)
     
     const conn = await pool.getConnection()
     try {
