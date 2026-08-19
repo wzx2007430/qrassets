@@ -42,18 +42,41 @@ function mapLostRecord(row: any) {
   }
 }
 
-// 获取待处理的遗失记录列表
-lostDevicesRouter.get('/', async (_req, res, next) => {
+function toPositiveInt(value: unknown, fallback: number, max?: number) {
+  const raw = typeof value === 'string' ? value : String(value ?? '')
+  const parsed = Number(raw)
+  if (!Number.isInteger(parsed) || parsed <= 0) return fallback
+  return max !== undefined && parsed > max ? max : parsed
+}
+
+// 获取遗失记录合并列表（分页）：待处理在前，已办结按登记时间由最近到最远
+lostDevicesRouter.get('/', async (req, res, next) => {
   try {
-    const [rows] = await pool.query<any[]>(
-      `${LOST_RECORD_SELECT} WHERE lr.STATUS = 0 ORDER BY lr.LOST_TIME DESC, lr.ID DESC`
-    )
-    res.json({ devices: rows.map(mapLostRecord) })
+    const page = toPositiveInt(req.query.page, 1)
+    const limit = toPositiveInt(req.query.limit, 20, 5000)
+    const order = 'ORDER BY lr.STATUS ASC, lr.LOST_TIME DESC, lr.ID DESC'
+    const [[countRows], [pendingRows], [rows]] = await Promise.all([
+      pool.query<any[]>('SELECT COUNT(*) AS cnt FROM lost_record lr'),
+      pool.query<any[]>('SELECT COUNT(*) AS cnt FROM lost_record lr WHERE lr.STATUS = 0'),
+      pool.query<any[]>(`${LOST_RECORD_SELECT} ${order} LIMIT ? OFFSET ?`, [limit, (page - 1) * limit])
+    ])
+    const total = Number(countRows[0]?.cnt || 0)
+    const pendingCount = Number(pendingRows[0]?.cnt || 0)
+    const totalPages = Math.max(1, Math.ceil(total / limit))
+    const currentPage = Math.min(page, totalPages)
+    let pageRows = rows
+    if (page !== currentPage) {
+      const [clampedRows] = await pool.query<any[]>(
+        `${LOST_RECORD_SELECT} ${order} LIMIT ? OFFSET ?`,
+        [limit, (currentPage - 1) * limit]
+      )
+      pageRows = clampedRows
+    }
+    res.json({ devices: pageRows.map(mapLostRecord), total, pendingCount, page: currentPage, limit, totalPages })
   } catch (err) {
     next(err)
   }
 })
-
 // 办结某条遗失记录（记录 ID）
 lostDevicesRouter.post('/:id/close', async (req, res, next) => {
   try {
@@ -99,13 +122,29 @@ lostDevicesRouter.post('/:id/close', async (req, res, next) => {
   }
 })
 
-// 获取已办结的遗失记录列表（同一资产可有多条历史记录）
-lostDevicesRouter.get('/closed', async (_req, res, next) => {
+// 获取已办结的遗失记录列表（同一资产可有多条历史记录，分页）
+lostDevicesRouter.get('/closed', async (req, res, next) => {
   try {
-    const [rows] = await pool.query<any[]>(
-      `${LOST_RECORD_SELECT} WHERE lr.STATUS = 1 ORDER BY lr.CLOSED_TIME DESC, lr.ID DESC`
-    )
-    res.json({ devices: rows.map(mapLostRecord) })
+    const page = toPositiveInt(req.query.page, 1)
+    const limit = toPositiveInt(req.query.limit, 20, 5000)
+    const where = 'WHERE lr.STATUS = 1'
+    const order = 'ORDER BY lr.CLOSED_TIME DESC, lr.ID DESC'
+    const [[countRows], [rows]] = await Promise.all([
+      pool.query<any[]>('SELECT COUNT(*) AS cnt FROM lost_record lr ' + where),
+      pool.query<any[]>(`${LOST_RECORD_SELECT} ${where} ${order} LIMIT ? OFFSET ?`, [limit, (page - 1) * limit])
+    ])
+    const total = Number(countRows[0]?.cnt || 0)
+    const totalPages = Math.max(1, Math.ceil(total / limit))
+    const currentPage = Math.min(page, totalPages)
+    let pageRows = rows
+    if (page !== currentPage) {
+      const [clampedRows] = await pool.query<any[]>(
+        `${LOST_RECORD_SELECT} ${where} ${order} LIMIT ? OFFSET ?`,
+        [limit, (currentPage - 1) * limit]
+      )
+      pageRows = clampedRows
+    }
+    res.json({ devices: pageRows.map(mapLostRecord), total, page: currentPage, limit, totalPages })
   } catch (err) {
     next(err)
   }

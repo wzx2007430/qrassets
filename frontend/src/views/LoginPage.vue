@@ -66,6 +66,10 @@ async function login() {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  background:
+    radial-gradient(640px 420px at 18% 8%, rgba(94, 106, 210, 0.14), transparent 62%),
+    radial-gradient(560px 400px at 84% 92%, rgba(139, 92, 246, 0.1), transparent 62%),
+    var(--canvas);
 }
 
 .login-card {
@@ -75,9 +79,23 @@ async function login() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  animation: login-in 260ms var(--ease-out) backwards;
 }
 
 .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+
+.brand-mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--primary-hover), var(--primary) 55%, #8b5cf6);
+  box-shadow: 0 0 0 1px rgba(94, 106, 210, 0.35), 0 2px 8px rgba(94, 106, 210, 0.35);
+}
+
+@keyframes login-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 
 h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
 .login-sub { font-size: 14px; color: var(--ink-subtle); margin-bottom: 14px; }

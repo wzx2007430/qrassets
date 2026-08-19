@@ -7,21 +7,29 @@
         <svg v-if="!isLight" class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
         <svg v-else class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
       </button>
-    </header>
+          </header>
 
-    <div v-if="!queried" class="empty-card">
-      请携带资产二维码访问
-      <div class="sub">通过扫描二维码自动带入 SN 查询</div>
+    <div v-if="!queried" class="empty-card scan-card">
+      <span class="scan-icon">
+        <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><line x1="7" y1="12" x2="17" y2="12" /><line x1="7" y1="8" x2="7.01" y2="8" /><line x1="7" y1="16" x2="7.01" y2="16" /><line x1="17" y1="8" x2="17.01" y2="8" /><line x1="17" y1="16" x2="17.01" y2="16" /></svg>
+      </span>
+      <p class="empty-title">扫描二维码查询资产</p>
+      <p class="empty-sub">使用手机相机扫描资产标签上的二维码，即可查看资产信息</p>
     </div>
 
     <div v-else-if="error" class="empty-card error">{{ error }}</div>
 
     <div v-else-if="device" class="card">
       <div class="device-head">
-        <span class="sn-title">{{ device.SN }}</span>
+        <div class="sn-wrap">
+          <span class="sn-title">{{ device.SN }}</span>
+          <button class="sn-copy" type="button" aria-label="复制 SN" title="复制 SN" @click="copySn">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+          </button>
+        </div>
         <div class="head-side">
-          <span v-if="device.STATUS === 0" class="status lost"><span class="dot"></span>丢失</span>
-          <span v-else-if="device.STATUS === 1" class="status registered"><span class="dot"></span>已登记</span>
+          <span v-if="device.STATUS === 0" class="chip chip-lost"><span class="dot"></span>丢失</span>
+          <span v-else-if="device.STATUS === 1" class="chip chip-registered"><span class="dot"></span>已登记</span>
           <span v-if="device.TYPE" class="cat-badge">{{ device.TYPE }}</span>
         </div>
       </div>
@@ -52,9 +60,12 @@
       </div>
     </div>
 
-    <div v-else class="empty-card">
-      Not Found
-      <div class="sub">未找到该资产的登记信息</div>
+    <div v-else class="empty-card scan-card">
+      <span class="scan-icon">
+        <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /><line x1="8" y1="11" x2="14" y2="11" /></svg>
+      </span>
+      <p class="empty-title">未找到资产信息</p>
+      <p class="empty-sub">请确认二维码完整，或联系管理员登记该资产</p>
     </div>
 
     <!-- 丢失状态：显示恢复按钮 -->
@@ -67,7 +78,7 @@
 
     <!-- 已登记状态：显示捡到物品按钮 -->
     <div v-if="device && device.STATUS === 1" class="action-buttons">
-      <button class="btn btn-ghost btn-block" type="button" @click="openFoundConfirm">
+      <button class="btn btn-primary btn-block" type="button" @click="openFoundConfirm">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
         我捡到了这件物品
       </button>
@@ -200,16 +211,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { http, type Device, type SiteSettings } from '../api/http'
 import { showToast } from '../toast'
+import { setManualTheme, watchThemeAttribute } from '../theme'
 
 const route = useRoute()
 const device = ref<Device | null>(null)
 const error = ref('')
 const queried = ref(false)
 const isLight = ref(false)
+let stopThemeWatch: (() => void) | undefined
 const foundConfirmOpen = ref(false)
 const foundSuccessOpen = ref(false)
 const recoverOpen = ref(false)
@@ -224,11 +237,6 @@ const settings = ref<SiteSettings>({
   enable_sms: '1',
   enable_email: '1'
 })
-
-function applyTheme() {
-  document.documentElement.setAttribute('data-theme', isLight.value ? 'light' : 'dark')
-  localStorage.setItem('qr-theme', isLight.value ? 'light' : 'dark')
-}
 
 function itemName() {
   return device.value?.TAG?.trim() || device.value?.TYPE?.trim() || '该'
@@ -245,6 +253,16 @@ const contactBody = computed(() => {
 
 function openFoundConfirm() {
   foundConfirmOpen.value = true
+}
+
+async function copySn() {
+  if (!device.value) return
+  try {
+    await navigator.clipboard.writeText(device.value.SN)
+    showToast('SN 已复制', { type: 'success' })
+  } catch {
+    showToast('复制失败，请手动复制', { type: 'error' })
+  }
 }
 
 async function confirmFound() {
@@ -308,8 +326,7 @@ async function confirmRecover() {
 }
 
 function toggleTheme() {
-  isLight.value = !isLight.value
-  applyTheme()
+  setManualTheme(!isLight.value)
 }
 
 async function loadSettings() {
@@ -323,8 +340,9 @@ async function loadSettings() {
 }
 
 onMounted(async () => {
-  isLight.value = localStorage.getItem('qr-theme') === 'light'
-  applyTheme()
+  stopThemeWatch = watchThemeAttribute((light) => {
+    isLight.value = light
+  })
   void loadSettings()
 
   const sn = String(route.query.SN || '').trim()
@@ -340,6 +358,10 @@ onMounted(async () => {
       error.value = e.response?.data?.message || '查询失败，请稍后重试'
     }
   }
+})
+
+onBeforeUnmount(() => {
+  stopThemeWatch?.()
 })
 </script>
 
@@ -364,11 +386,13 @@ onMounted(async () => {
 }
 .theme-toggle:hover { color: var(--ink); border-color: var(--hairline-strong); }
 
+
 .brand-mark {
   width: 12px;
   height: 12px;
   border-radius: 4px;
-  background: var(--primary);
+  background: linear-gradient(135deg, var(--primary-hover), var(--primary) 55%, #8b5cf6);
+  box-shadow: 0 0 0 1px rgba(94, 106, 210, 0.3);
   flex-shrink: 0;
 }
 .brand-name {
@@ -383,6 +407,12 @@ onMounted(async () => {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-xl);
   padding: 24px;
+  animation: card-in 180ms var(--ease-out) backwards;
+}
+
+@keyframes card-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .head-side {
   display: inline-flex;
@@ -390,23 +420,34 @@ onMounted(async () => {
   gap: 10px;
   flex-wrap: wrap;
 }
-.status {
+.chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
   font-size: 13px;
   font-weight: 600;
 }
-.status .dot {
-  width: 8px;
-  height: 8px;
+.chip .dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-.status.registered { color: var(--success-text); }
-.status.registered .dot { background: var(--success); }
-.status.lost { color: var(--danger-text); }
-.status.lost .dot { background: var(--danger); }
+.chip-registered {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+.chip-registered .dot { background: var(--success); }
+.chip-lost {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+.chip-lost .dot { background: var(--danger); }
 
 .device-head {
   display: flex;
@@ -424,6 +465,27 @@ onMounted(async () => {
   color: var(--ink);
   word-break: break-all;
 }
+.sn-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sn-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  color: var(--ink-subtle);
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition), background var(--transition);
+}
+.sn-copy:hover { color: var(--primary-hover); border-color: var(--primary-focus); background: var(--primary-soft); }
 .cat-badge {
   display: inline-block;
   padding: 3px 12px;
@@ -453,7 +515,7 @@ onMounted(async () => {
 }
 .field .value {
   font-size: 15px;
-  color: var(--ink-muted);
+  color: var(--ink);
   word-break: break-word;
   white-space: pre-wrap;
 }
@@ -475,7 +537,7 @@ onMounted(async () => {
 }
 .block .value {
   font-size: 15px;
-  color: var(--ink-muted);
+  color: var(--ink);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -486,18 +548,39 @@ onMounted(async () => {
   flex-direction: column;
   gap: 12px;
 }
+.action-buttons .btn {
+  min-height: 44px;
+  font-size: 15px;
+  border-radius: var(--radius-md);
+}
 
 .empty-card {
   background: var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-xl);
-  padding: 48px 24px;
+  padding: 56px 24px;
   text-align: center;
   color: var(--ink-subtle);
   font-size: 16px;
+  animation: card-in 180ms var(--ease-out) backwards;
 }
 .empty-card.error { color: var(--danger-text); border-color: var(--danger-border); }
 .empty-card .sub { margin-top: 8px; font-size: 13px; color: var(--ink-tertiary); }
+
+.scan-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 18px;
+  border-radius: 20px;
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
+.empty-card.error .scan-icon { background: var(--danger-soft); color: var(--danger-text); }
+.empty-title { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+.empty-sub { margin: 8px 0 0; font-size: 13px; color: var(--ink-tertiary); }
 
 .footer {
   margin-top: 32px;
@@ -522,7 +605,7 @@ onMounted(async () => {
   padding: 20px;
   background: rgba(0, 0, 0, 0.62);
   backdrop-filter: blur(3px);
-  animation: fade-in 140ms ease;
+  animation: fade-in 200ms var(--ease-out);
 }
 
 .confirm-modal, .success-modal, .recover-modal {
@@ -532,7 +615,7 @@ onMounted(async () => {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-xl);
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
-  animation: modal-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: modal-in 200ms var(--ease-out);
 }
 
 .modal-header {

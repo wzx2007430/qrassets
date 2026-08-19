@@ -179,6 +179,6 @@ onBeforeUnmount(() => {
 
 .sd-empty { padding: 10px; text-align: center; color: var(--ink-tertiary); font-size: 13px; }
 
-.sd-drop-enter-active, .sd-drop-leave-active { transition: opacity 120ms ease, transform 120ms ease; }
+.sd-drop-enter-active, .sd-drop-leave-active { transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
 .sd-drop-enter-from, .sd-drop-leave-to { opacity: 0; transform: translateY(-4px); }
 </style>

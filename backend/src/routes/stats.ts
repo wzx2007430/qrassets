@@ -33,7 +33,7 @@ statsRouter.get('/', requireAuth, async (_req, res, next) => {
     const byMonth = monthRows.reverse()
 
     const [recentRows] = await pool.query<any[]>(
-      'SELECT ID, SN, TAG, TYPE, TIME, STATUS FROM device ORDER BY ID DESC LIMIT 50'
+      'SELECT ID, SN, TAG, TYPE, TIME, STATUS FROM device ORDER BY ID DESC LIMIT 100'
     )
 
     res.json({

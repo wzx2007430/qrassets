@@ -8,25 +8,7 @@
         </div>
       </div>
 
-      <div class="tabs">
-        <button 
-          class="tab-btn" 
-          :class="{ active: currentTab === 'pending' }" 
-          @click="currentTab = 'pending'; loadLostDevices()"
-        >
-          <svg v-if="pendingCount > 0" class="tab-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          待处理
-        </button>
-        <button 
-          class="tab-btn" 
-          :class="{ active: currentTab === 'closed' }" 
-          @click="currentTab = 'closed'; loadClosedDevices()"
-        >
-          已办结
-        </button>
-      </div>
-
-      <div class="table-wrap">
+      <div ref="tableWrap" class="table-wrap">
         <table>
           <thead>
             <tr>
@@ -41,6 +23,22 @@
             </tr>
           </thead>
           <tbody>
+            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row" aria-hidden="true">
+              <td class="mono">—</td>
+              <td>—</td>
+              <td>—</td>
+              <td>—</td>
+              <td class="mono">—</td>
+              <td class="mono">—</td>
+              <td>
+                <span class="status closed"><span class="dot"></span>已办结</span>
+              </td>
+              <td>
+                <div class="cell-actions">
+                  <button class="btn btn-sm btn-primary" disabled>办结</button>
+                </div>
+              </td>
+            </tr>
             <tr v-for="row in devices" :key="row.ID">
               <td class="mono">{{ row.SN }}</td>
               <td>{{ row.TAG || '—' }}</td>
@@ -65,13 +63,19 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="!devices.length">
+            <tr v-if="!devices.length && ready">
               <td :colspan="8" class="empty">
-                {{ currentTab === 'pending' ? '暂无待处理的遗失资产' : '暂无已办结的遗失资产记录' }}
+                暂无遗失资产记录
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="pagination">
+        <button class="btn btn-sm" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+        <span>第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条 · 待处理 {{ pendingCount }} 条</span>
+        <button class="btn btn-sm" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
       </div>
 
       <!-- 详情弹窗 -->
@@ -128,43 +132,63 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { setPendingLostCount } from '../lostBadge'
 import { http, type Device } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
 import { showToast } from '../toast'
 import { confirmDialog } from '../confirm'
 
 const devices = ref<any[]>([])
-const currentTab = ref<'pending' | 'closed'>('pending')
 const pendingCount = ref(0)
-const closedCount = ref(0)
 const detailOpen = ref(false)
 const detailDevice = ref<any>(null)
+const tableWrap = ref<HTMLElement | null>(null)
+const measureRow = ref<HTMLElement | null>(null)
+const ready = ref(false)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const totalPages = ref(1)
 
 async function loadLostDevices() {
   try {
-    const { data } = await http.get('/admin/lost-devices')
+    const { data } = await http.get('/admin/lost-devices', {
+      params: { page: page.value, limit: pageSize.value }
+    })
     devices.value = data.devices || []
-    pendingCount.value = devices.value.length
+    total.value = data.total || 0
+    totalPages.value = data.totalPages || 1
+    pendingCount.value = data.pendingCount || 0
+    setPendingLostCount(pendingCount.value)
+    ready.value = true
   } catch (e: any) {
     showToast(e.response?.data?.message || '加载失败，请稍后重试', { type: 'error' })
   }
 }
 
-async function loadClosedDevices() {
-  try {
-    const { data } = await http.get('/admin/lost-devices/closed')
-    devices.value = data.devices || []
-    closedCount.value = devices.value.length
-  } catch (e: any) {
-    showToast(e.response?.data?.message || '加载失败，请稍后重试', { type: 'error' })
-  }
+function autoFitLimit() {
+  const wrap = tableWrap.value
+  const header = wrap?.querySelector('thead')
+  const row = wrap?.querySelector('tbody tr')
+  if (!wrap || !header || !row) return
+  const headerHeight = header.getBoundingClientRect().height
+  const rowHeight = row.getBoundingClientRect().height
+  if (rowHeight <= 0 || wrap.clientHeight <= 0) return
+  pageSize.value = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
+  page.value = 1
+}
+
+function goPage(p: number) {
+  if (p < 1 || p > totalPages.value) return
+  page.value = p
+  loadLostDevices()
 }
 
 async function closeDevice(row: any) {
   const ok = await confirmDialog({
     title: '办结遗失记录',
-    message: `确定将 ${row.SN} 标记为已办结？\n\n办结后该资产将不再显示在待处理列表中，但会保留在历史记录中。`
+    message: `确定将 ${row.SN} 标记为已办结？\n\n办结后该资产将不再显示在待处理区，但会保留在列表中。`
   })
   if (!ok) return
   try {
@@ -181,51 +205,22 @@ function viewDetail(row: any) {
   detailOpen.value = true
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await nextTick()
+  autoFitLimit()
   loadLostDevices()
 })
 </script>
 
 <style scoped>
-.tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--hairline);
-  padding-bottom: 0;
+.table-wrap th,
+.table-wrap td {
+  text-align: center;
 }
 
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 16px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
-  color: var(--ink-subtle);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+.table-wrap .cell-actions {
+  justify-content: center;
 }
-
-.tab-btn:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.tab-btn.active {
-  color: var(--primary-hover);
-  border-bottom-color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.tab-icon {
-  color: var(--danger-text);
-}
-
 .status {
   display: inline-flex;
   align-items: center;
@@ -245,6 +240,8 @@ onMounted(() => {
 
 .status.closed { color: var(--success-text); }
 .status.closed .dot { background: var(--success); }
+
+.measure-row td { border-bottom: 1px solid var(--hairline); }
 
 .detail-modal {
   max-width: 520px;

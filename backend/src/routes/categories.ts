@@ -6,10 +6,12 @@ export const categoriesRouter = Router()
 
 categoriesRouter.get('/', requireAuth, async (_req, res, next) => {
   try {
-    const [categoryRows] = await pool.query<any[]>('SELECT name, code, 0 AS count FROM category ORDER BY name')
-    const [deviceRows] = await pool.query<any[]>(
-      "SELECT TYPE AS name, COUNT(*) AS count FROM device WHERE TYPE IS NOT NULL AND TYPE <> '' GROUP BY TYPE"
-    )
+    const [[categoryRows], [deviceRows]] = await Promise.all([
+      pool.query<any[]>('SELECT name, code, 0 AS count FROM category ORDER BY name'),
+      pool.query<any[]>(
+        "SELECT TYPE AS name, COUNT(*) AS count FROM device WHERE TYPE IS NOT NULL AND TYPE <> '' GROUP BY TYPE"
+      )
+    ])
     const map = new Map<string, number>()
     for (const row of categoryRows) map.set(row.name, 0)
     for (const row of deviceRows) map.set(row.name, Number(row.count))

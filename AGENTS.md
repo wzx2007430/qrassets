@@ -45,6 +45,10 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - Docker Hub 镜像：`wxuann/qrassets-backend`、`wxuann/qrassets-frontend`。
 - 发布代码时在 `public/` 下提交并推送；Docker Hub 的 Overview 需要登录 Docker Hub 手动编辑，`docker push` 不会同步 GitHub README。
 
+## 测试规则
+- 功能改动完成后，**不要自行通过接口、浏览器等方式进行测试**，由用户负责测试并反馈 bug。
+- 仅允许做静态检查（如类型检查、构建），不调用真实接口、不修改真实数据库数据做验证。
+
 ## 架构
 
 - 前端：Vue 3 + Vite + TypeScript + Vue Router，Nginx 托管静态文件并反代 `/api`。
@@ -135,7 +139,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - `POST /api/admin/devices/import`（批量导入，类别识别码校验，自动生成 ID 与 SN）
 - `POST /api/admin/devices/batch-update`（批量修改 STATUS / TYPE / 分类；包含丢失资产时禁止修改类别）
 - `DELETE /api/admin/devices/:id`（丢失状态的资产禁止删除，返回 403）
-- `GET /api/admin/lost-devices`（待处理遗失记录：lost_record.STATUS=0）
+- `GET /api/admin/lost-devices`（遗失记录合并列表：待处理在前、已办结按登记时间由最近到最远；返回 `pendingCount` 待处理条数）
 - `POST /api/admin/lost-devices/:id/close`（办结遗失记录：记录置为已办结；该资产无其他待处理记录时恢复为已登记）
 - `GET /api/admin/lost-devices/closed`（已办结遗失记录历史，同一资产可有多条）
 - `GET /api/admin/stats`（后台统计数据）
@@ -163,8 +167,8 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 资产列表首页按页面可用高度自动计算并固定显示可容纳项数，首次打开、返回页面、切回资产列表时都会重新适配。
 - 前端表格排序、搜索、分类筛选参数统一通过 query string 传给后端。
 - 遗失资产（`STATUS=0`）在资产列表中冻结：前端将“修改/删除”按钮置灰禁用，鼠标悬停按钮显示 tooltip「物品遗失暂时无法操作」，不显示额外警示图标，后端 `PUT /api/admin/devices/:id` 与 `DELETE /api/admin/devices/:id` 返回 403。
-- 状态改为丢失（`STATUS=0`）时，创建一条遗失记录（登记时间为网页上报时刻，数据库时间戳，统一按北京时间 UTC+8 展示）并重置 `IS_CLOSED=0`，确保该资产重新出现在“遗失资产-待处理”列表。
-- 遗失资产办结（`POST /api/admin/lost-devices/:id/close`）时将该条遗失记录置为已办结并记录办结时间；该资产无其他待处理记录时设置 `IS_CLOSED=1` 且 `STATUS=1`（恢复为已登记），多次遗失的记录全部保留在“已办结”历史中。
+- 状态改为丢失（`STATUS=0`）时，创建一条遗失记录（登记时间为网页上报时刻，数据库时间戳，统一按北京时间 UTC+8 展示）并重置 `IS_CLOSED=0`，确保该资产重新出现在遗失资产列表顶部（待处理区）。
+- 遗失资产办结（`POST /api/admin/lost-devices/:id/close`）时将该条遗失记录置为已办结并记录办结时间；该资产无其他待处理记录时设置 `IS_CLOSED=1` 且 `STATUS=1`（恢复为已登记），多次遗失的记录全部保留在列表中（已办结区）。
 - 查询页（`PublicLookup.vue`）对丢失资产显示“恢复已登记（失主专用）”按钮：输入管理员密码验证通过后，通过 `POST /api/devices/:sn/recover` 办结该资产待处理遗失记录，并将资产恢复为 `STATUS=1`、`IS_CLOSED=1`，无需登录后台。
 - 查询页对已登记资产显示“我捡到了这件物品”按钮：确认弹窗后通过 `POST /api/devices/:sn/found` 上报拾到，创建遗失记录并将资产状态更新为丢失，随后通知失主，弹窗展示短信/邮箱两种联系失主方式（外部不单独显示联系按钮）。
 - 查询页短信为预设内容（“XXX物品遗落，请联系我…请具体告知拾取位置及如何找回”），邮箱通过邮件客户端发送；联系方式（电话/邮箱）来自 `website_setting`。
@@ -178,20 +182,22 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 所有 SQL 使用参数绑定，禁止字符串拼接。
 - API 返回统一 JSON，错误信息不暴露数据库细节。
 - 生产环境必须修改 `JWT_SECRET`、`ADMIN_USER`、`ADMIN_PASS`、数据库密码。
-- 前端 `localStorage` 中仅保存 `qr_token` 与主题设置。
+- 前端 `localStorage` 中仅保存 `qr_token`（主题按时间自动切换，不再持久化主题设置）。
 
 ## 前端约定
 
 - Vue 3 `<script setup lang="ts">`。
 - 页面文件放在 `frontend/src/views/`。
 - API 请求统一通过 `frontend/src/api/http.ts` 的 `http` 实例。
-- 主题使用 `data-theme` 与 CSS 变量，暗色为默认，支持亮/暗切换（`localStorage` 键为 `qr-theme`，亮色与暗色设计保持一致）。
-- 后台左侧 Tab 包含：资产列表、遗失资产（待处理有图标提醒，已办结无图标）、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
+- 主题使用 `data-theme` 与 CSS 变量；进入页面时按本地时间自动决定主题（06:00-18:00 亮色、其余暗色），逻辑集中在 `frontend/src/theme.ts`。页面保留手动切换按钮（后台左侧栏、查询页顶栏），手动切换本次会话内优先、不写 `localStorage`，刷新后重新按时间决定。
+- 后台左侧 Tab 包含：总览（控制中心）、资产列表、遗失资产（有待处理记录时左侧导航显示红色数量徽标）、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
+- 控制中心（`DashboardPage.vue`）：统计卡片、资产数量趋势（最近 12 个月，悬停查看年月与数量）、实时动态（保留最近 5 条）、遗失资产面板（待处理列表与最近办结记录保持同高，详情弹窗内可办结）、类别占比、最近登记资产列表（底部“查看更多”跳转资产列表页）。
 - 查询页提示词精简为仅“通知”类按钮；联系失主按钮仅在上报拾到后以弹窗形式出现。
 - 所有需要确认的操作（删除、修改、办结等）一律使用自定义确认弹窗：`frontend/src/confirm.ts` 的 `confirmDialog()` + `frontend/src/components/ConfirmDialog.vue`（已挂载于 `App.vue`），禁止使用浏览器原生 `confirm()` / `alert()`。
 - 页面所有时间展示统一为北京时间（UTC+8），由后端格式化后直接展示，前端不做时区转换。
 - `xlsx` 只在导入/导出操作时动态 `import()`，不要全局静态引入。
 - 构建性能约定：第三方库按 `vue-vendor`（vue、vue-router）、`http-client`（axios）分包；`nginx.conf` 开启 gzip 压缩，`/assets/` 带哈希资源使用 `immutable` 长缓存，`index.html` 不缓存。
+- UI 设计约定：遵循现有 Linear 风格暗色优先设计语言（CSS 变量 tokens）；新增动效保持克制、节奏统一，必须尊重 `prefers-reduced-motion`。
 - 前端仓库不保留 `package-lock.json`；Dockerfile 只复制 `package.json`，避免 Windows lockfile 导致 Linux Rollup 原生依赖缺失。
 
 ## 后端约定

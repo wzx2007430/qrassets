@@ -66,6 +66,19 @@
             </tr>
           </thead>
           <tbody>
+            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row" aria-hidden="true">
+              <td class="td-check"><input type="checkbox" disabled aria-hidden="true" tabindex="-1" /></td>
+              <td v-for="col in measureColumns" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }">
+                <span v-if="col === 'STATUS'" class="status registered"><span class="dot"></span>已登记</span>
+                <template v-else>—</template>
+              </td>
+              <td>
+                <div class="cell-actions">
+                  <span class="btn-tooltip-wrap"><button class="btn btn-ghost btn-sm" disabled>修改</button></span>
+                  <span class="btn-tooltip-wrap"><button class="btn btn-danger btn-sm" disabled>删除</button></span>
+                </div>
+              </td>
+            </tr>
             <tr v-for="row in devices" :key="row.ID">
               <td class="td-check"><input type="checkbox" :value="row.ID" v-model="selectedIds" :aria-label="`选择 ${row.SN}`" /></td>
               <td v-for="col in columns" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }" :title="cell(row, col)">
@@ -87,7 +100,7 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="!devices.length">
+            <tr v-if="!devices.length && ready">
               <td :colspan="columns.length + 2" class="empty">{{ query || appliedFilters.cat || appliedFilters.type || appliedFilters.time ? '未找到匹配记录' : '暂无数据' }}</td>
             </tr>
           </tbody>
@@ -257,7 +270,7 @@
           </div>
 
           <div v-if="importProgress > 0 && importProgress < 100" class="progress-wrap">
-            <div class="progress-bar"><span :style="{ width: `${importProgress}%` }"></span></div>
+            <div class="progress-bar"><span :style="{ transform: `scaleX(${importProgress / 100})` }"></span></div>
             <div class="progress-text">{{ importPhase }}</div>
           </div>
           <p v-if="importMessage" class="import-message" :class="importMessageType">{{ importMessage }}</p>
@@ -268,7 +281,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { http, type Device } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
 import SelectDropdown from '../components/SelectDropdown.vue'
@@ -278,6 +292,7 @@ import { confirmDialog } from '../confirm'
 
 const devices = ref<Device[]>([])
 const columns = ref<string[]>([])
+const measureColumns = ['ID', 'SN', '标签类别', 'TAG', 'TYPE', 'TIME', 'STATUS', 'NOTE', 'N1', 'N2']
 const categories = ref<string[]>([])
 const typeCategories = ref<string[]>([])
 const categoryCodeMap = ref<Map<string, string>>(new Map())
@@ -316,8 +331,21 @@ const typeOptions = computed(() => {
   if (form.value.TYPE && !set.has(form.value.TYPE)) set.add(form.value.TYPE)
   return [...set].map((c) => ({ label: c, value: c }))
 })
+const route = useRoute()
 const query = ref('')
 const appliedFilters = ref({ cat: '', type: '', time: '' })
+
+watch(
+  () => route.query.q,
+  (q) => {
+    const v = typeof q === 'string' ? q : ''
+    if (v !== query.value) {
+      query.value = v
+      page.value = 1
+      loadDevices()
+    }
+  }
+)
 const filterDraft = ref({ cat: '', type: '', time: '' })
 const filterOpen = ref(false)
 
@@ -329,6 +357,8 @@ const pageSize = ref(20)
 const total = ref(0)
 const totalPages = ref(1)
 const tableWrap = ref<HTMLElement | null>(null)
+const measureRow = ref<HTMLElement | null>(null)
+const ready = ref(false)
 const modalOpen = ref(false)
 const editing = ref<Device | null>(null)
 const saving = ref(false)
@@ -417,10 +447,7 @@ async function loadDevices() {
   total.value = data.total
   totalPages.value = data.totalPages
   page.value = data.page
-  if (page.value === 1) {
-    await nextTick()
-    autoFitLimit()
-  }
+  ready.value = true
 }
 
 function autoFitLimit() {
@@ -431,12 +458,8 @@ function autoFitLimit() {
   const headerHeight = header.getBoundingClientRect().height
   const rowHeight = row.getBoundingClientRect().height
   if (rowHeight <= 0 || wrap.clientHeight <= 0) return
-  const fit = Math.max(1, Math.floor((wrap.clientHeight - headerHeight) / rowHeight))
-  if (fit !== pageSize.value) {
-    pageSize.value = fit
-    page.value = 1
-    loadDevices()
-  }
+  pageSize.value = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
+  page.value = 1
 }
 
 function search() {
@@ -925,8 +948,13 @@ function onFilterDocClick(e: MouseEvent) {
   }
 }
 
-onMounted(() => {
-  loadDevices()
+onMounted(async () => {
+  await nextTick()
+  autoFitLimit()
+  if (typeof route.query.q === 'string' && route.query.q) {
+    query.value = route.query.q
+  }
+  await loadDevices()
   loadTypeCategories()
   document.addEventListener('click', onFilterDocClick)
 })
@@ -954,6 +982,8 @@ onBeforeUnmount(() => {
 .status.lost { color: var(--danger-text); }
 .status.lost .dot { background: var(--danger); }
 
+.measure-row td { border-bottom: 1px solid var(--hairline); }
+
 .search-form .search-input { max-width: 340px; }
 
 .filter-wrap { position: relative; }
@@ -976,7 +1006,7 @@ onBeforeUnmount(() => {
 .filter-panel .field:last-of-type { margin-bottom: 0; }
 .filter-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
-.sd-drop-enter-active, .sd-drop-leave-active { transition: opacity 120ms ease, transform 120ms ease; }
+.sd-drop-enter-active, .sd-drop-leave-active { transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out); }
 .sd-drop-enter-from, .sd-drop-leave-to { opacity: 0; transform: translateY(-4px); }
 
 .th-check, .td-check { width: 36px; text-align: center; }
@@ -1122,10 +1152,12 @@ onBeforeUnmount(() => {
 }
 .progress-bar span {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: var(--primary);
-  transition: width var(--transition);
+  transform-origin: left;
+  transition: transform var(--transition);
 }
 .progress-text { font-size: 12px; color: var(--ink-subtle); }
 .import-message { font-size: 13px; line-height: 1.5; }
@@ -1147,5 +1179,14 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 760px) {
   .modal-grid { grid-template-columns: 1fr; }
+}
+.btn-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: var(--ink);
 }
 </style>

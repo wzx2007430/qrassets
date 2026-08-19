@@ -351,25 +351,33 @@ devicesRouter.get('/', async (req, res, next) => {
     const limit = toPositiveInt(req.query.limit, 20, 5000)
     const { whereSql, params, sort, dir } = buildDeviceQuery(req)
 
-    const [countRows] = await pool.query<any[]>(`SELECT COUNT(*) AS cnt FROM device ${whereSql}`, params)
+    const pageSql = `SELECT ID, SN, TAG, TYPE, TIME, STATUS, NOTE, N1, N2, SHOW_NOTE, SHOW_N1, SHOW_N2 FROM device ${whereSql} ORDER BY \`${sort}\` ${dir} LIMIT ? OFFSET ?`
+
+    // 计数、当前页、标签类别三个查询相互独立，并行执行减少远程数据库往返耗时
+    const [[countRows], [rows], [catRows]] = await Promise.all([
+      pool.query<any[]>(`SELECT COUNT(*) AS cnt FROM device ${whereSql}`, params),
+      pool.query<any[]>(pageSql, [...params, limit, (page - 1) * limit]),
+      pool.query<any[]>(
+        "SELECT DISTINCT UPPER(SUBSTRING(SN, 2, 1)) AS c FROM device WHERE SN IS NOT NULL AND CHAR_LENGTH(SN) >= 2 AND SUBSTRING(SN, 2, 1) REGEXP '[A-Za-z]' ORDER BY c"
+      )
+    ])
+
     const total = Number(countRows[0]?.cnt || 0)
     const totalPages = Math.max(1, Math.ceil(total / limit))
     const currentPage = Math.min(page, totalPages)
     const offset = (currentPage - 1) * limit
 
-    const [rows] = await pool.query<any[]>(
-      `SELECT ID, SN, TAG, TYPE, TIME, STATUS, NOTE, N1, N2, SHOW_NOTE, SHOW_N1, SHOW_N2 FROM device ${whereSql} ORDER BY \`${sort}\` ${dir} LIMIT ? OFFSET ?`,
-      [...params, limit, offset]
-    )
+    // 请求页超出总页数时，按钳制后的页重新取一次，保持原有分页行为
+    let pageRows = rows
+    if (page !== currentPage) {
+      const [clampedRows] = await pool.query<any[]>(pageSql, [...params, limit, offset])
+      pageRows = clampedRows
+    }
 
-    const devices = rows.map((row) => ({
+    const devices = pageRows.map((row) => ({
       ...row,
       '标签类别': String(row.SN || '').charAt(1).toUpperCase() || ''
     }))
-
-    const [catRows] = await pool.query<any[]>(
-      "SELECT DISTINCT UPPER(SUBSTRING(SN, 2, 1)) AS c FROM device WHERE SN IS NOT NULL AND CHAR_LENGTH(SN) >= 2 AND SUBSTRING(SN, 2, 1) REGEXP '[A-Za-z]' ORDER BY c"
-    )
 
 
     res.json({

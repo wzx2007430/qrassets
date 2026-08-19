@@ -139,9 +139,24 @@ onMounted(load)
   background: var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
-  transition: border-color var(--transition), transform var(--transition);
+  transition: border-color var(--transition), transform var(--transition), box-shadow var(--transition);
+  animation: card-in 300ms var(--ease-out) backwards;
 }
-.category-card:hover { border-color: var(--hairline-strong); transform: translateY(-1px); }
+.category-card:nth-child(2) { animation-delay: 40ms; }
+.category-card:nth-child(3) { animation-delay: 80ms; }
+.category-card:nth-child(4) { animation-delay: 120ms; }
+.category-card:nth-child(5) { animation-delay: 160ms; }
+.category-card:nth-child(6) { animation-delay: 200ms; }
+.category-card:hover { border-color: var(--hairline-strong); box-shadow: var(--shadow-card); }
+
+@media (hover: hover) and (pointer: fine) {
+  .category-card:hover { transform: translateY(-2px); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
 
 .accent { width: 40px; height: 4px; border-radius: var(--radius-pill); background: var(--primary); }
 .code { font-size: 12px; color: var(--ink-subtle); letter-spacing: 0.4px; }

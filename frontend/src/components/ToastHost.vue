@@ -65,6 +65,10 @@ import { toasts, closeToast } from '../toast'
   background: var(--danger);
 }
 
+.toast-success .toast-icon {
+  background: var(--success);
+}
+
 .toast-msg {
   font-size: 13px;
   line-height: 1.4;
@@ -97,9 +101,11 @@ import { toasts, closeToast } from '../toast'
   position: absolute;
   left: 0;
   bottom: 0;
+  width: 100%;
   height: 3px;
   background: var(--primary);
   border-radius: var(--radius-pill);
+  transform-origin: left;
   animation-name: toast-shrink;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
@@ -109,9 +115,13 @@ import { toasts, closeToast } from '../toast'
   background: var(--danger);
 }
 
+.toast-success .toast-progress {
+  background: var(--success);
+}
+
 @keyframes toast-shrink {
-  from { width: 100%; }
-  to { width: 0; }
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 .toast-enter-active {
