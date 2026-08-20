@@ -27,7 +27,7 @@
 
     <g transform="translate(0 214)">
       <rect x="0" y="0" width="112" height="28" rx="14" fill="#171b25" stroke="#1e2433"/>
-      <text x="16" y="19" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="0.5" fill="#5d6778">V2.2.0</text>
+      <text x="16" y="19" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="0.5" fill="#5d6778">V2.2.1</text>
       <text x="140" y="19" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#5d6778">Vue 3 · Node.js · MySQL 8</text>
       <text x="140" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#5d6778">Docker 一键部署 · 前后端分离</text>
     </g>

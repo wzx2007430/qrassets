@@ -23,22 +23,6 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row is-hidden" aria-hidden="true">
-              <td class="mono">—</td>
-              <td>—</td>
-              <td>—</td>
-              <td>—</td>
-              <td class="mono">—</td>
-              <td class="mono">—</td>
-              <td>
-                <span class="status closed"><span class="dot"></span>已办结</span>
-              </td>
-              <td>
-                <div class="cell-actions">
-                  <button class="btn btn-sm btn-primary" disabled>办结</button>
-                </div>
-              </td>
-            </tr>
             <tr v-if="!devices.length && !ready && !loadError" class="state-row">
               <td :colspan="8">
                 <Spinner text="正在加载遗失资产…" />
@@ -59,6 +43,9 @@
               </td>
               <td>
                 <div class="cell-actions">
+                  <button v-if="row.STATUS === 0" class="btn btn-sm" @click="viewDetail(row)">
+                    详情
+                  </button>
                   <button v-if="row.STATUS === 0" class="btn btn-sm btn-primary" @click="closeDevice(row)">
                     办结
                   </button>
@@ -105,40 +92,11 @@
             </button>
           </div>
           <div class="detail-layout">
-            <div class="timeline-col">
-              <div class="tl-head">遗失流程</div>
-              <ol class="timeline">
-                <li class="tl-item done">
-                  <span class="tl-node done">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                  </span>
-                  <div class="tl-body">
-                    <span class="tl-name">登记丢失</span>
-                    <span class="tl-time mono">{{ detailDevice?.LOST_TIME || '—' }}</span>
-                  </div>
-                </li>
-                <li class="tl-item" :class="detailDevice?.STATUS === 1 ? 'done' : 'active'">
-                  <span class="tl-node" :class="detailDevice?.STATUS === 1 ? 'done' : 'active'">
-                    <svg v-if="detailDevice?.STATUS === 1" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span v-else class="tl-inner-dot"></span>
-                  </span>
-                  <div class="tl-body">
-                    <span class="tl-name">待取回</span>
-                    <span class="tl-time mono">{{ detailDevice?.STATUS === 1 ? detailDevice?.LOST_TIME || '—' : '进行中' }}</span>
-                  </div>
-                </li>
-                <li class="tl-item" :class="detailDevice?.STATUS === 1 ? 'done' : 'todo'">
-                  <span class="tl-node" :class="detailDevice?.STATUS === 1 ? 'done' : 'todo'">
-                    <svg v-if="detailDevice?.STATUS === 1" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span v-else class="tl-inner-dot"></span>
-                  </span>
-                  <div class="tl-body">
-                    <span class="tl-name">已办结</span>
-                    <span class="tl-time mono">{{ detailDevice?.STATUS === 1 ? detailDevice?.CLOSED_TIME || '—' : '待办结' }}</span>
-                  </div>
-                </li>
-              </ol>
-            </div>
+            <LostFlowTimeline
+              :lost-time="detailDevice?.LOST_TIME"
+              :closed-time="detailDevice?.CLOSED_TIME"
+              :closed="detailDevice?.STATUS === 1"
+            />
             <div class="info-col">
               <div class="detail-row">
                 <span class="label">SN：</span>
@@ -189,6 +147,7 @@ import { nextTick, onMounted, ref } from 'vue'
 import { setPendingLostCount } from '../lostBadge'
 import { http, type Device } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
+import LostFlowTimeline from '../components/LostFlowTimeline.vue'
 import { showToast } from '../toast'
 import { confirmDialog } from '../confirm'
 import Spinner from '../components/Spinner.vue'
@@ -198,7 +157,6 @@ const pendingCount = ref(0)
 const detailOpen = ref(false)
 const detailDevice = ref<any>(null)
 const tableWrap = ref<HTMLElement | null>(null)
-const measureRow = ref<HTMLElement | null>(null)
 const ready = ref(false)
 const loadError = ref('')
 const page = ref(1)
@@ -232,6 +190,7 @@ function reload() {
 }
 
 function autoFitLimit() {
+  if (!devices.value.length) return
   const wrap = tableWrap.value
   const header = wrap?.querySelector('thead')
   const row = wrap?.querySelector('tbody tr')
@@ -239,8 +198,12 @@ function autoFitLimit() {
   const headerHeight = header.getBoundingClientRect().height
   const rowHeight = row.getBoundingClientRect().height
   if (rowHeight <= 0 || wrap.clientHeight <= 0) return
-  pageSize.value = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
-  page.value = 1
+  const fitted = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
+  if (fitted !== pageSize.value) {
+    pageSize.value = fitted
+    page.value = 1
+    loadLostDevices()
+  }
 }
 
 function goPage(p: number) {
@@ -270,9 +233,9 @@ function viewDetail(row: any) {
 }
 
 onMounted(async () => {
+  await loadLostDevices()
   await nextTick()
   autoFitLimit()
-  loadLostDevices()
 })
 </script>
 
@@ -305,12 +268,11 @@ onMounted(async () => {
 .status.closed { color: var(--success-text); }
 .status.closed .dot { background: var(--success); }
 
-.measure-row td { border-bottom: 1px solid var(--hairline); }
-.measure-row.is-hidden { visibility: hidden; }
 
 .state-row td {
   text-align: center;
-  padding: 32px 24px;
+  padding: 44px 24px;
+  border-bottom: 0;
 }
 
 .state-card {
@@ -344,8 +306,10 @@ onMounted(async () => {
 .state-title { font-size: 14px; font-weight: 600; color: var(--ink); }
 .state-desc { margin-top: 2px; font-size: 13px; color: var(--ink-subtle); }
 
-.detail-modal {
-  max-width: 720px;
+.modal.detail-modal {
+  width: min(800px, 100%);
+  max-width: 100%;
+  max-height: 95vh;
 }
 
 .detail-layout {
@@ -355,80 +319,6 @@ onMounted(async () => {
   padding: 18px 20px;
 }
 
-.timeline-col {
-  border-right: 1px solid var(--hairline);
-  padding-right: 18px;
-}
-
-.tl-head {
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--ink-subtle);
-  margin-bottom: 18px;
-}
-
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tl-item {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  padding-bottom: 26px;
-}
-.tl-item:last-child { padding-bottom: 0; }
-
-.tl-item::before {
-  content: '';
-  position: absolute;
-  left: 13px;
-  top: 30px;
-  bottom: 3px;
-  width: 2px;
-  background: var(--hairline-strong);
-}
-.tl-item:last-child::before { display: none; }
-.tl-item.done::before { background: var(--success); }
-.tl-item.active::before { background: var(--primary); }
-
-.tl-node {
-  position: relative;
-  z-index: 1;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: #fff;
-}
-.tl-node.done { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
-.tl-node.active { background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
-.tl-node.todo { background: var(--surface-3); border: 2px solid var(--hairline-strong); }
-
-.tl-inner-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.tl-node.todo .tl-inner-dot { background: var(--ink-tertiary); }
-.tl-node.active .tl-inner-dot { background: #fff; }
-
-.tl-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-top: 1px;
-  min-width: 0;
-}
-.tl-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
-.tl-time { font-size: 12px; color: var(--ink-subtle); }
 
 .info-col {
   display: flex;
@@ -438,7 +328,6 @@ onMounted(async () => {
 
 @media (max-width: 560px) {
   .detail-layout { grid-template-columns: 1fr; gap: 16px; }
-  .timeline-col { border-right: 0; border-bottom: 1px solid var(--hairline); padding-right: 0; padding-bottom: 16px; }
 }
 
 .modal-header {

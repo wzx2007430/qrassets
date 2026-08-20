@@ -256,7 +256,8 @@ html[data-theme='light'] .log-badge.info {
 
 .state-row td {
   text-align: center;
-  padding: 32px 24px;
+  padding: 44px 24px;
+  border-bottom: 0;
 }
 
 .state-card {

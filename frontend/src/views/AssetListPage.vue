@@ -56,7 +56,7 @@
           <thead>
             <tr>
               <th class="th-check"><input type="checkbox" :checked="allSelected" :indeterminate="someSelected" @change="toggleAll" aria-label="全选" /></th>
-              <th v-for="col in columns" :key="col">
+              <th v-for="col in headerCols" :key="col">
                 <button class="th-sort" @click="toggleSort(col)">
                   {{ col }}
                   <span v-if="sort === col" class="sort-arrow">{{ dir === 'asc' ? '↑' : '↓' }}</span>
@@ -66,27 +66,14 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row is-hidden" aria-hidden="true">
-              <td class="td-check"><input type="checkbox" disabled aria-hidden="true" tabindex="-1" /></td>
-              <td v-for="col in measureColumns" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }">
-                <span v-if="col === 'STATUS'" class="status registered"><span class="dot"></span>已登记</span>
-                <template v-else>—</template>
-              </td>
-              <td>
-                <div class="cell-actions">
-                  <span class="btn-tooltip-wrap"><button class="btn btn-ghost btn-sm" disabled>修改</button></span>
-                  <span class="btn-tooltip-wrap"><button class="btn btn-danger btn-sm" disabled>删除</button></span>
-                </div>
-              </td>
-            </tr>
             <tr v-if="!devices.length && !ready && !loadError" class="state-row">
-              <td :colspan="columns.length + 2">
+              <td :colspan="headerCols.length + 2">
                 <Spinner text="正在加载资产数据…" />
               </td>
             </tr>
             <tr v-for="row in devices" :key="row.ID">
               <td class="td-check"><input type="checkbox" :value="row.ID" v-model="selectedIds" :aria-label="`选择 ${row.SN}`" /></td>
-              <td v-for="col in columns" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }" :title="cell(row, col)">
+              <td v-for="col in headerCols" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }" :title="cell(row, col)">
                 <span v-if="col === 'STATUS'" class="status" :class="row.STATUS === 0 ? 'lost' : 'registered'">
                   <span class="dot"></span>{{ cell(row, col) }}
                 </span>
@@ -106,7 +93,7 @@
               </td>
             </tr>
             <tr v-if="loadError && ready" class="state-row">
-              <td :colspan="columns.length + 2">
+              <td :colspan="headerCols.length + 2">
                 <div class="state-card error-state">
                   <span class="state-icon">!</span>
                   <div class="state-body">
@@ -118,7 +105,7 @@
               </td>
             </tr>
             <tr v-if="!devices.length && ready && !loadError">
-              <td :colspan="columns.length + 2" class="empty">{{ query || appliedFilters.cat || appliedFilters.type || appliedFilters.time ? '未找到匹配记录' : '暂无数据' }}</td>
+              <td :colspan="headerCols.length + 2" class="empty">{{ query || appliedFilters.cat || appliedFilters.type || appliedFilters.time ? '未找到匹配记录' : '暂无数据' }}</td>
             </tr>
           </tbody>
         </table>
@@ -310,6 +297,7 @@ import Spinner from '../components/Spinner.vue'
 
 const devices = ref<Device[]>([])
 const columns = ref<string[]>([])
+const headerCols = computed(() => (columns.value.length ? columns.value : measureColumns))
 const measureColumns = ['ID', 'SN', '标签类别', 'TAG', 'TYPE', 'TIME', 'STATUS', 'NOTE', 'N1', 'N2']
 const categories = ref<string[]>([])
 const typeCategories = ref<string[]>([])
@@ -375,7 +363,6 @@ const pageSize = ref(20)
 const total = ref(0)
 const totalPages = ref(1)
 const tableWrap = ref<HTMLElement | null>(null)
-const measureRow = ref<HTMLElement | null>(null)
 const ready = ref(false)
 const loadError = ref('')
 const modalOpen = ref(false)
@@ -482,6 +469,7 @@ function reload() {
 }
 
 function autoFitLimit() {
+  if (!devices.value.length) return
   const wrap = tableWrap.value
   const header = wrap?.querySelector('thead')
   const row = wrap?.querySelector('tbody tr')
@@ -489,8 +477,12 @@ function autoFitLimit() {
   const headerHeight = header.getBoundingClientRect().height
   const rowHeight = row.getBoundingClientRect().height
   if (rowHeight <= 0 || wrap.clientHeight <= 0) return
-  pageSize.value = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
-  page.value = 1
+  const fitted = Math.max(1, Math.floor((wrap.clientHeight - headerHeight + 1) / rowHeight))
+  if (fitted !== pageSize.value) {
+    pageSize.value = fitted
+    page.value = 1
+    loadDevices()
+  }
 }
 
 function search() {
@@ -980,12 +972,12 @@ function onFilterDocClick(e: MouseEvent) {
 }
 
 onMounted(async () => {
-  await nextTick()
-  autoFitLimit()
   if (typeof route.query.q === 'string' && route.query.q) {
     query.value = route.query.q
   }
   await loadDevices()
+  await nextTick()
+  autoFitLimit()
   loadTypeCategories()
   document.addEventListener('click', onFilterDocClick)
 })
@@ -1013,12 +1005,10 @@ onBeforeUnmount(() => {
 .status.lost { color: var(--danger-text); }
 .status.lost .dot { background: var(--danger); }
 
-.measure-row td { border-bottom: 1px solid var(--hairline); }
-.measure-row.is-hidden { visibility: hidden; }
-
 .state-row td {
   text-align: center;
-  padding: 32px 24px;
+  padding: 44px 24px;
+  border-bottom: 0;
 }
 
 .state-card {

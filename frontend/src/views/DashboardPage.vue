@@ -287,7 +287,13 @@
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
           </div>
-          <div class="modal-body">
+          <div class="detail-layout">
+            <LostFlowTimeline
+              :lost-time="detailDevice?.LOST_TIME"
+              :closed-time="detailDevice?.CLOSED_TIME"
+              :closed="detailDevice?.STATUS === 1"
+            />
+            <div class="info-col">
             <div class="detail-row">
               <span class="label">SN：</span>
               <span class="value mono">{{ detailDevice?.SN }}</span>
@@ -332,6 +338,7 @@
               <span class="label">N2：</span>
               <span class="value">{{ detailDevice?.N2 }}</span>
             </div>
+            </div>
           </div>
           <div class="modal-actions">
             <button class="btn" @click="detailOpen = false">关闭</button>
@@ -347,6 +354,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { http } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
+import LostFlowTimeline from '../components/LostFlowTimeline.vue'
 import { confirmDialog } from '../confirm'
 import { showToast } from '../toast'
 
@@ -1176,8 +1184,10 @@ onBeforeUnmount(() => {
 }
 
 /* lost detail modal */
-.detail-modal {
-  max-width: 520px;
+.modal.detail-modal {
+  width: min(800px, 100%);
+  max-width: 100%;
+  max-height: 95vh;
 }
 .modal-header {
   display: flex;
@@ -1207,27 +1217,38 @@ onBeforeUnmount(() => {
   background: var(--surface-2);
   color: var(--ink);
 }
-.modal-body {
+.detail-layout {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 20px;
+  padding: 18px 20px;
+}
+
+.info-col {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .detail-layout { grid-template-columns: 1fr; gap: 16px; }
 }
 .detail-row {
   display: flex;
-  gap: 12px;
-  padding: 9px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--hairline);
 }
 .detail-row:last-child {
   border-bottom: none;
 }
 .detail-row .label {
-  flex: 0 0 76px;
+  flex: 0 0 80px;
   font-size: 13px;
   color: var(--ink-subtle);
 }
 .detail-row .value {
   flex: 1;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink);
   word-break: break-word;
 }
