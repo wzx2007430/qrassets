@@ -3,6 +3,7 @@
     <header class="topbar">
       <span class="brand-mark"></span>
       <span class="brand-name">{{ settings.site_title }}</span>
+      <span class="version-badge latest">{{ APP_VERSION }}</span>
       <button class="theme-toggle" aria-label="切换主题" title="切换主题" @click="toggleTheme">
         <svg v-if="!isLight" class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
         <svg v-else class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
@@ -206,11 +207,12 @@
       </div>
     </div>
 
-    <div class="footer">Powered By <a href="https://github.com/wzx2007430/qrassets" target="_blank" rel="noopener">QRService</a></div>
+    <div class="footer">Powered By <a href="https://github.com/wzx2007430/qrassets" target="_blank" rel="noopener">QRService</a> · <span>{{ APP_VERSION }}</span></div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { APP_VERSION } from '../config/version'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { http, type Device, type SiteSettings } from '../api/http'
@@ -367,6 +369,34 @@ onBeforeUnmount(() => {
 .container { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
 
 .topbar { display: flex; align-items: center; gap: 10px; padding: 14px 4px 24px; }
+
+.version-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.5);
+  padding: 2px 9px;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(34, 197, 94, 0.18);
+  letter-spacing: 0.4px;
+  user-select: none;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.version-badge.latest {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.version-badge.outdated {
+  color: #facc15;
+  background: rgba(234, 179, 8, 0.14);
+  border-color: rgba(234, 179, 8, 0.5);
+  box-shadow: 0 2px 10px rgba(234, 179, 8, 0.18);
+}
 
 .theme-toggle {
   margin-left: auto;

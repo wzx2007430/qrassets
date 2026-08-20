@@ -6,7 +6,7 @@
         <RouterLink class="rail-item" to="/admin/dashboard" title="总览">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>
         </RouterLink>
-        <RouterLink class="rail-item" to="/admin" title="资产列表">
+        <RouterLink class="rail-item" to="/admin/list" title="资产列表">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8" /><path d="M1 3h22v5H1z" /><path d="M10 12h4" /></svg>
         </RouterLink>
         <RouterLink class="rail-item" to="/admin/lost" title="遗失资产">
@@ -42,6 +42,7 @@
         <div class="ops-live" :class="{ ok: serviceOk }">
           <span class="live-dot"></span>实时同步
         </div>
+          <div class="version-badge latest">{{ APP_VERSION }}</div>
       </header>
       <section class="content">
         <slot />
@@ -51,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+import { APP_VERSION } from '../config/version'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { pendingLostCount, setPendingLostCount } from '../lostBadge'
@@ -214,6 +216,33 @@ router.afterEach(() => {
   margin-top: 2px;
   user-select: none;
 }
+
+  .version-badge {
+    font-size: 10px;
+    font-weight: 700;
+    color: #22c55e;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.45);
+    padding: 2px 9px;
+    border-radius: 9px;
+    letter-spacing: 0.4px;
+    user-select: none;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    margin-left: auto;
+  }
+
+  .version-badge.latest {
+    color: #22c55e;
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(34, 197, 94, 0.45);
+  }
+
+  .version-badge.outdated {
+    color: #eab308;
+    background: rgba(234, 179, 8, 0.12);
+    border-color: rgba(234, 179, 8, 0.45);
+  }
 
 .ops-main {
   flex: 1;
