@@ -232,8 +232,6 @@ const recoverPassword = ref('')
 const recoverError = ref('')
 const settings = ref<SiteSettings>({
   site_title: 'Wxuann QR Service',
-  contact_phone: '19524720430',
-  contact_email: '',
   enable_sms: '1',
   enable_email: '1'
 })

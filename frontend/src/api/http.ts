@@ -54,8 +54,8 @@ export interface Category {
 
 export interface SiteSettings {
   site_title: string
-  contact_phone: string
-  contact_email: string
+  contact_phone?: string
+  contact_email?: string
   enable_sms: string
   enable_email: string
 }

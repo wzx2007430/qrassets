@@ -5,10 +5,8 @@ import { setAdminPass, verifyAdminPass } from '../admin-pass.js'
 
 const SETTING_KEYS = ['site_title', 'contact_phone', 'contact_email', 'enable_sms', 'enable_email'] as const
 
-const DEFAULT_SETTINGS: Record<(typeof SETTING_KEYS)[number], string> = {
+const DEFAULT_SETTINGS: Partial<Record<(typeof SETTING_KEYS)[number], string>> = {
   site_title: 'Wxuann QR Service',
-  contact_phone: '19524720430',
-  contact_email: '',
   enable_sms: '1',
   enable_email: '1'
 }
@@ -21,7 +19,7 @@ async function getSettings() {
   const valueMap = new Map(rows.map((row) => [String(row.setting_key), String(row.setting_value ?? '')]))
   const settings = Object.fromEntries(
     SETTING_KEYS.map((key) => [key, valueMap.has(key) ? valueMap.get(key)! : DEFAULT_SETTINGS[key]])
-  ) as Record<(typeof SETTING_KEYS)[number], string>
+  ) as Partial<Record<(typeof SETTING_KEYS)[number], string>>
   return settings
 }
 

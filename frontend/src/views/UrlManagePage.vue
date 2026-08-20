@@ -44,7 +44,7 @@
           </div>
           <div class="field">
             <label class="field-label" for="contact-phone">短信接收号码</label>
-            <input id="contact-phone" v-model="form.contact_phone" class="input" maxlength="30" placeholder="例如：19524720430" />
+            <input id="contact-phone" v-model="form.contact_phone" class="input" maxlength="30" placeholder="例如：13800000000" />
             <p class="field-hint">对应查询页“短信联系失主”按钮。</p>
           </div>
           <div class="field">
@@ -100,8 +100,6 @@ import { showToast } from '../toast'
 
 const defaults: SiteSettings = {
   site_title: 'Wxuann QR Service',
-  contact_phone: '19524720430',
-  contact_email: '',
   enable_sms: '1',
   enable_email: '1'
 }

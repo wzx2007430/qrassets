@@ -31,9 +31,7 @@ CREATE TABLE IF NOT EXISTS website_setting (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO website_setting (setting_key, setting_value) VALUES
-  ('site_title', 'Wxuann QR Service'),
-  ('contact_phone', '19524720430'),
-  ('contact_email', '');
+  ('site_title', 'Wxuann QR Service');
 
 CREATE TABLE IF NOT EXISTS lost_record (
   ID INT NOT NULL AUTO_INCREMENT,

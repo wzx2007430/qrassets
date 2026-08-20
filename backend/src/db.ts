@@ -117,9 +117,7 @@ export async function ensureSchema() {
   `)
   await pool.query(`
     INSERT IGNORE INTO website_setting (setting_key, setting_value) VALUES
-      ('site_title', 'Wxuann QR Service'),
-      ('contact_phone', '19524720430'),
-      ('contact_email', '')
+      ('site_title', 'Wxuann QR Service')
   `)
 
   // 独立遗失记录表：同一资产可有多条遗失记录，登记时间为网页点击上报时的数据库时间戳
