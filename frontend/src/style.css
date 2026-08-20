@@ -427,7 +427,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .empty {
   text-align: center;
-  padding: 56px 24px;
+  padding: 40px 24px;
   color: var(--ink-subtle);
 }
 
@@ -438,7 +438,7 @@ tbody tr:last-child td { border-bottom: 0; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 64px 24px;
+  padding: 48px 24px;
   text-align: center;
   color: var(--ink-subtle);
   border: 1px dashed var(--hairline-strong);

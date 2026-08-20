@@ -66,7 +66,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row" aria-hidden="true">
+            <tr v-if="!devices.length && !ready" ref="measureRow" class="measure-row is-hidden" aria-hidden="true">
               <td class="td-check"><input type="checkbox" disabled aria-hidden="true" tabindex="-1" /></td>
               <td v-for="col in measureColumns" :key="col" :class="{ mono: col === 'ID' || col === 'SN' }">
                 <span v-if="col === 'STATUS'" class="status registered"><span class="dot"></span>已登记</span>
@@ -77,6 +77,11 @@
                   <span class="btn-tooltip-wrap"><button class="btn btn-ghost btn-sm" disabled>修改</button></span>
                   <span class="btn-tooltip-wrap"><button class="btn btn-danger btn-sm" disabled>删除</button></span>
                 </div>
+              </td>
+            </tr>
+            <tr v-if="!devices.length && !ready && !loadError" class="state-row">
+              <td :colspan="columns.length + 2">
+                <Spinner text="正在加载资产数据…" />
               </td>
             </tr>
             <tr v-for="row in devices" :key="row.ID">
@@ -100,7 +105,19 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="!devices.length && ready">
+            <tr v-if="loadError && ready" class="state-row">
+              <td :colspan="columns.length + 2">
+                <div class="state-card error-state">
+                  <span class="state-icon">!</span>
+                  <div class="state-body">
+                    <p class="state-title">资产数据加载失败</p>
+                    <p class="state-desc">{{ loadError }}</p>
+                  </div>
+                  <button class="btn btn-primary btn-sm" @click="reload">重试</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!devices.length && ready && !loadError">
               <td :colspan="columns.length + 2" class="empty">{{ query || appliedFilters.cat || appliedFilters.type || appliedFilters.time ? '未找到匹配记录' : '暂无数据' }}</td>
             </tr>
           </tbody>
@@ -289,6 +306,7 @@ import SelectDropdown from '../components/SelectDropdown.vue'
 import MonthPicker from '../components/MonthPicker.vue'
 import { showToast } from '../toast'
 import { confirmDialog } from '../confirm'
+import Spinner from '../components/Spinner.vue'
 
 const devices = ref<Device[]>([])
 const columns = ref<string[]>([])
@@ -359,6 +377,7 @@ const totalPages = ref(1)
 const tableWrap = ref<HTMLElement | null>(null)
 const measureRow = ref<HTMLElement | null>(null)
 const ready = ref(false)
+const loadError = ref('')
 const modalOpen = ref(false)
 const editing = ref<Device | null>(null)
 const saving = ref(false)
@@ -429,25 +448,37 @@ async function loadTypeCategories() {
 }
 
 async function loadDevices() {
-  const { data } = await http.get('/admin/devices', {
-    params: {
-      page: page.value,
-      limit: pageSize.value,
-      q: query.value,
-      cat: appliedFilters.value.cat,
-      type: appliedFilters.value.type,
-      time: appliedFilters.value.time,
-      sort: sort.value,
-      dir: dir.value
-    }
-  })
-  devices.value = data.devices
-  columns.value = data.columns
-  categories.value = data.categories
-  total.value = data.total
-  totalPages.value = data.totalPages
-  page.value = data.page
-  ready.value = true
+  try {
+    const { data } = await http.get('/admin/devices', {
+      params: {
+        page: page.value,
+        limit: pageSize.value,
+        q: query.value,
+        cat: appliedFilters.value.cat,
+        type: appliedFilters.value.type,
+        time: appliedFilters.value.time,
+        sort: sort.value,
+        dir: dir.value
+      }
+    })
+    devices.value = data.devices
+    columns.value = data.columns
+    categories.value = data.categories
+    total.value = data.total
+    totalPages.value = data.totalPages
+    page.value = data.page
+    ready.value = true
+    loadError.value = ''
+  } catch (e: any) {
+    loadError.value = e.response?.data?.message || '加载失败，请稍后重试'
+    ready.value = true
+  }
+}
+
+function reload() {
+  ready.value = false
+  loadError.value = ''
+  loadDevices()
 }
 
 function autoFitLimit() {
@@ -983,6 +1014,43 @@ onBeforeUnmount(() => {
 .status.lost .dot { background: var(--danger); }
 
 .measure-row td { border-bottom: 1px solid var(--hairline); }
+.measure-row.is-hidden { visibility: hidden; }
+
+.state-row td {
+  text-align: center;
+  padding: 32px 24px;
+}
+
+.state-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 18px 22px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  max-width: 520px;
+}
+.state-card.error-state { border-color: var(--danger-border); }
+
+.state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-weight: 700;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.state-body { flex: 1; min-width: 0; }
+.state-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.state-desc { margin-top: 2px; font-size: 13px; color: var(--ink-subtle); }
 
 .search-form .search-input { max-width: 340px; }
 

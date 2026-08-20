@@ -13,6 +13,9 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
           <span v-if="pendingLostCount > 0" class="rail-badge">{{ pendingLostCount > 99 ? '99+' : pendingLostCount }}</span>
         </RouterLink>
+        <RouterLink class="rail-item" to="/admin/logs" title="系统日志">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M3 6h.01" /><path d="M3 12h.01" /><path d="M3 18h.01" /></svg>
+        </RouterLink>
         <RouterLink class="rail-item" to="/admin/categories" title="类别管理">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>
         </RouterLink>
@@ -72,6 +75,7 @@ const pageTitles: Record<string, string> = {
   '/admin': '资产列表',
   '/admin/categories': '类别管理',
   '/admin/lost': '遗失资产',
+  '/admin/logs': '系统日志',
   '/admin/sites': '网站管理'
 }
 const pageTitle = computed(() => pageTitles[route.path] ?? '管理后台')

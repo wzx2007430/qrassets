@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { pool } from '../db.js'
 import { requireAuth } from '../auth.js'
+import { snCategory, writeOperationLog } from '../log.js'
 
 export const lostDevicesRouter = Router()
 
@@ -86,7 +87,10 @@ lostDevicesRouter.post('/:id/close', async (req, res, next) => {
     }
 
     const [rows] = await pool.query<any[]>(
-      'SELECT ID, DEVICE_ID, SN, STATUS FROM lost_record WHERE ID = ?',
+      `SELECT lr.ID, lr.DEVICE_ID, lr.SN, lr.STATUS, d.TAG, d.TYPE
+       FROM lost_record lr
+       LEFT JOIN device d ON d.ID = lr.DEVICE_ID
+       WHERE lr.ID = ?`,
       [id]
     )
     if (!rows.length) {
@@ -109,6 +113,7 @@ lostDevicesRouter.post('/:id/close', async (req, res, next) => {
       if (Number(open[0]?.c || 0) === 0) {
         await conn.query('UPDATE device SET STATUS = 1, IS_CLOSED = 1 WHERE ID = ?', [record.DEVICE_ID])
       }
+      await writeOperationLog(conn, { deviceId: record.DEVICE_ID, sn: record.SN, tag: record.TAG, type: record.TYPE, cat: snCategory(record.SN), action: 'close', detail: `办结遗失记录（SN=${record.SN}，TAG=${record.TAG || '—'}）` })
       await conn.commit()
       res.json({ ok: true })
     } catch (err) {

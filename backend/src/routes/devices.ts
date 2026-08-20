@@ -3,6 +3,7 @@ import { pool } from '../db.js'
 import { requireAuth } from '../auth.js'
 import { verifyAdminPass } from '../admin-pass.js'
 import { createRateLimiter } from '../rate-limit.js'
+import { snCategory, writeOperationLog } from '../log.js'
 
 export const devicesRouter = Router()
 export const publicDevicesRouter = Router()
@@ -300,6 +301,10 @@ devicesRouter.post('/import', async (req, res, next) => {
         'INSERT INTO device (ID, SN, TAG, TYPE, TIME, NOTE, N1, N2, STATUS, SHOW_NOTE, SHOW_N1, SHOW_N2) VALUES ?',
         [values]
       )
+      await writeOperationLog(conn, {
+        action: 'import',
+        detail: `批量导入 ${importRows.length} 条资产（标签类别 ${cat}，起始 SN=${importRows[0]?.sn || '—'}）`
+      })
 
       await conn.commit()
       res.json({ ok: true, imported: normalized.length })
@@ -459,6 +464,15 @@ devicesRouter.post('/', async (req, res, next) => {
       if (type) {
         await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
       }
+      await writeOperationLog(conn, {
+        deviceId: id,
+        sn,
+        tag,
+        type,
+        cat: snCategory(sn),
+        action: 'add',
+        detail: `新增资产：SN=${sn}，TAG=${tag || '—'}，类别=${type || '—'}，登记时间=${time || '—'}`
+      })
 
       await conn.commit()
       res.status(201).json({ ID: id, SN: sn })
@@ -513,12 +527,13 @@ devicesRouter.put('/:id', async (req, res, next) => {
       return res.status(400).json({ message: 'NOTE / N1 / N2 内容长度超出限制' })
     }
     // SN 一经生成则唯一不变：保留数据库原值，忽略请求中的 SN
-    const [snRows] = await pool.query<any[]>('SELECT SN, STATUS FROM device WHERE ID = ?', [id])
+    const [snRows] = await pool.query<any[]>('SELECT * FROM device WHERE ID = ?', [id])
     if (!snRows.length) {
       return res.status(404).json({ message: '未找到该资产' })
     }
     const sn = snRows[0].SN
     const currentStatus = snRows[0].STATUS
+    const oldRow = snRows[0]
     
     // 冻结检查：丢失状态的资产不允许修改
     if (currentStatus === 0) {
@@ -543,6 +558,25 @@ devicesRouter.put('/:id', async (req, res, next) => {
       }
       if (type) {
         await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
+      }
+      const changes: string[] = []
+      if (String(oldRow.TAG ?? '') !== tag) changes.push(`TAG：${oldRow.TAG || '—'} → ${tag}`)
+      if (String(oldRow.TYPE ?? '') !== type) changes.push(`类别：${oldRow.TYPE || '—'} → ${type}`)
+      if (String(oldRow.TIME ?? '') !== time) changes.push(`登记时间：${oldRow.TIME || '—'} → ${time}`)
+      if (Number(oldRow.STATUS) !== status) changes.push(`状态：${Number(oldRow.STATUS) === 0 ? '丢失' : '已登记'} → ${status === 0 ? '丢失' : '已登记'}`)
+      if (String(oldRow.NOTE ?? '') !== note) changes.push('NOTE 内容有变动')
+      if (String(oldRow.N1 ?? '') !== n1) changes.push('N1 内容有变动')
+      if (String(oldRow.N2 ?? '') !== n2) changes.push('N2 内容有变动')
+      if (Number(oldRow.SHOW_NOTE) !== showNote || Number(oldRow.SHOW_N1) !== showN1 || Number(oldRow.SHOW_N2) !== showN2) {
+        changes.push('展示设置有变动')
+      }
+      const detail = changes.length ? `修改资产（${sn}）：${changes.join('；')}` : `修改资产（${sn}）：内容未变化`
+      await writeOperationLog(conn, { deviceId: id, sn, tag, type, cat: snCategory(sn), action: 'update', detail })
+      if (status === 0 && Number(oldRow.STATUS) === 1) {
+        await writeOperationLog(conn, { deviceId: id, sn, tag, type, cat: snCategory(sn), action: 'lost', detail: `资产标记为丢失（SN=${sn}，TAG=${tag || '—'}）` })
+      }
+      if (status === 1 && Number(oldRow.STATUS) === 0) {
+        await writeOperationLog(conn, { deviceId: id, sn, tag, type, cat: snCategory(sn), action: 'recover', detail: `资产恢复为已登记（SN=${sn}）` })
       }
       await conn.commit()
       res.json({ ok: true })
@@ -591,7 +625,7 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
       locked = true
       await conn.beginTransaction()
       const [rows] = await conn.query<any[]>(
-        'SELECT ID, SN, STATUS, TYPE FROM device WHERE ID IN (?)',
+        'SELECT ID, SN, STATUS, TYPE, TAG FROM device WHERE ID IN (?)',
         [ids]
       )
       if (!rows.length) {
@@ -638,11 +672,19 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
         if (newStatus === 0 && oldStatus !== 0) {
           // 批量改为丢失时创建遗失记录
           await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [row.ID, row.SN])
+          await writeOperationLog(conn, { deviceId: row.ID, sn: row.SN, tag: row.TAG, type: row.TYPE, cat: snCategory(row.SN), action: 'lost', detail: `批量修改：资产标记为丢失（SN=${row.SN}）` })
         } else if (newStatus === 1 && oldStatus === 0) {
           // 批量恢复已登记时，办结该资产所有待处理遗失记录
           await conn.query('UPDATE lost_record SET STATUS = 1, CLOSED_TIME = NOW() WHERE DEVICE_ID = ? AND STATUS = 0', [row.ID])
+          await writeOperationLog(conn, { deviceId: row.ID, sn: row.SN, tag: row.TAG, type: row.TYPE, cat: snCategory(row.SN), action: 'recover', detail: `批量修改：资产恢复为已登记（SN=${row.SN}）` })
         }
       }
+
+      const batchParts: string[] = [`共 ${rows.length} 项资产`]
+      if (hasStatus) batchParts.push(`状态改为${Number(body.STATUS) === 0 ? '丢失' : '已登记'}`)
+      if (type) batchParts.push(`类别=${type}`)
+      if (cat) batchParts.push(`标签类别=${cat}`)
+      await writeOperationLog(conn, { action: 'batch', detail: `批量修改：${batchParts.join('，')}` })
 
       if (type) {
         await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
@@ -667,7 +709,7 @@ devicesRouter.delete('/:id', async (req, res, next) => {
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ message: '资产 ID 格式不正确' })
     }
-    const [rows] = await pool.query<any[]>('SELECT ID, STATUS FROM device WHERE ID=?', [id])
+    const [rows] = await pool.query<any[]>('SELECT ID, STATUS, SN, TAG, TYPE FROM device WHERE ID=?', [id])
     if (!rows.length) {
       return res.status(404).json({ message: '未找到该资产' })
     }
@@ -678,6 +720,7 @@ devicesRouter.delete('/:id', async (req, res, next) => {
     }
     
     await pool.query('DELETE FROM device WHERE ID=?', [id])
+    await writeOperationLog(pool, { deviceId: id, sn: rows[0].SN, tag: rows[0].TAG, type: rows[0].TYPE, cat: snCategory(rows[0].SN), action: 'delete', detail: `删除资产：SN=${rows[0].SN}，TAG=${rows[0].TAG || '—'}，类别=${rows[0].TYPE || '—'}` })
     res.json({ ok: true })
   } catch (err) {
     next(err)
@@ -699,7 +742,7 @@ publicDevicesRouter.post('/:sn/found', async (req, res, next) => {
     if (!sn) {
       return res.status(400).json({ message: '资产序列号不能为空' })
     }
-    const [rows] = await pool.query<any[]>('SELECT ID, SN, STATUS FROM device WHERE SN = ? LIMIT 1', [sn])
+    const [rows] = await pool.query<any[]>('SELECT ID, SN, STATUS, TAG, TYPE FROM device WHERE SN = ? LIMIT 1', [sn])
     if (!rows.length) {
       return res.status(404).json({ message: '未找到该资产信息' })
     }
@@ -712,6 +755,7 @@ publicDevicesRouter.post('/:sn/found', async (req, res, next) => {
       await conn.beginTransaction()
       await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [device.ID, device.SN])
       await conn.query('UPDATE device SET STATUS = 0, IS_CLOSED = 0 WHERE ID = ?', [device.ID])
+      await writeOperationLog(conn, { deviceId: device.ID, sn: device.SN, tag: device.TAG, type: device.TYPE, cat: snCategory(device.SN), action: 'lost', detail: `查询页上报拾到：资产标记为丢失（SN=${device.SN}，TAG=${device.TAG || '—'}）` })
       await conn.commit()
       res.json({ ok: true, message: '已上报拾到，该物品已标记为丢失' })
     } catch (err) {
@@ -766,6 +810,7 @@ publicDevicesRouter.post('/:sn/recover', async (req, res, next) => {
       await conn.query('UPDATE lost_record SET STATUS = 1, CLOSED_TIME = NOW() WHERE DEVICE_ID = ? AND STATUS = 0', [device.ID])
       // 恢复状态：STATUS=1 (已登记), IS_CLOSED=1 (已办结)
       await conn.query('UPDATE device SET STATUS = 1, IS_CLOSED = 1 WHERE ID = ?', [device.ID])
+      await writeOperationLog(conn, { deviceId: device.ID, sn: device.SN, tag: device.TAG, type: device.TYPE, cat: snCategory(device.SN), action: 'recover', detail: `失主找回：资产恢复为已登记（SN=${device.SN}，TAG=${device.TAG || '—'}）` })
       await conn.commit()
       res.json({ ok: true, message: '资产已恢复为已登记状态，并标记为已办结' })
     } catch (err) {

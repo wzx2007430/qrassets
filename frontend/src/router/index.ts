@@ -9,6 +9,7 @@ const router = createRouter({
     { path: '/admin/list', name: 'list', component: () => import('../views/AssetListPage.vue'), meta: { requiresAuth: true, title: '资产列表' } },
     { path: '/admin/categories', name: 'categories', component: () => import('../views/CategoryPage.vue'), meta: { requiresAuth: true } },
     { path: '/admin/lost', name: 'lost', component: () => import('../views/LostAssetsPage.vue'), meta: { requiresAuth: true } },
+    { path: '/admin/logs', name: 'logs', component: () => import('../views/SystemLogsPage.vue'), meta: { requiresAuth: true } },
     { path: '/admin/sites', name: 'sites', component: () => import('../views/UrlManagePage.vue'), meta: { requiresAuth: true } }
   ]
 })

@@ -113,6 +113,13 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
   - `LOST_TIME` DATETIME，登记时间：网页点击上报的时刻，数据库默认当前时间戳。
   - `CLOSED_TIME` DATETIME，办结时间，未办结为 NULL。
   - `STATUS` TINYINT，记录状态：`0` 待处理，`1` 已办结。
+- `operation_log`（系统操作日志表，记录添加/修改/删除/导入/丢失登记/找回/办结等每次操作）
+  - `ID` INT 主键，自增。
+  - `DEVICE_ID` INT，关联 `device.ID`，可为 NULL（批量导入、删除资产等场景）。
+  - `SN` / `TAG` / `TYPE` / `CAT`：操作对象信息，`CAT` 为标签类别（SN 第二位字母）。
+  - `ACTION` VARCHAR(20)，日志类型：`add` 添加 / `update` 修改 / `delete` 删除 / `import` 批量导入 / `batch` 批量修改 / `lost` 丢失登记 / `recover` 找回恢复 / `close` 办结。
+  - `DETAIL` MEDIUMTEXT，变动说明（如字段前后值）。
+  - `CREATED_AT` DATETIME，日志产生时间，数据库默认当前时间戳。
 - `category`
   - `name` VARCHAR(50) 主键，用于保存空类别。
   - `code` VARCHAR(2)，两位类别识别码，唯一索引 `uq_category_code`，从 `01` 开始分配。
@@ -142,6 +149,8 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - `GET /api/admin/lost-devices`（遗失记录合并列表：待处理在前、已办结按登记时间由最近到最远；返回 `pendingCount` 待处理条数）
 - `POST /api/admin/lost-devices/:id/close`（办结遗失记录：记录置为已办结；该资产无其他待处理记录时恢复为已登记）
 - `GET /api/admin/lost-devices/closed`（已办结遗失记录历史，同一资产可有多条）
+- `GET /api/admin/logs`（系统操作日志分页列表，按变动时间倒序）
+- `GET /api/admin/logs/:id`（系统操作日志详情）
 - `GET /api/admin/stats`（后台统计数据）
 - `GET /api/admin/categories`
 - `POST /api/admin/categories`
@@ -190,7 +199,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 页面文件放在 `frontend/src/views/`。
 - API 请求统一通过 `frontend/src/api/http.ts` 的 `http` 实例。
 - 主题使用 `data-theme` 与 CSS 变量；进入页面时按本地时间自动决定主题（06:00-18:00 亮色、其余暗色），逻辑集中在 `frontend/src/theme.ts`。页面保留手动切换按钮（后台左侧栏、查询页顶栏），手动切换本次会话内优先、不写 `localStorage`，刷新后重新按时间决定。
-- 后台左侧 Tab 包含：总览（控制中心）、资产列表、遗失资产（有待处理记录时左侧导航显示红色数量徽标）、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
+- 后台左侧 Tab 包含：总览（控制中心）、资产列表、遗失资产（有待处理记录时左侧导航显示红色数量徽标）、系统日志、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
 - 控制中心（`DashboardPage.vue`）：统计卡片、资产数量趋势（最近 12 个月，悬停查看年月与数量）、实时动态（保留最近 5 条）、遗失资产面板（待处理列表与最近办结记录保持同高，详情弹窗内可办结）、类别占比、最近登记资产列表（底部“查看更多”跳转资产列表页）。
 - 查询页提示词精简为仅“通知”类按钮；联系失主按钮仅在上报拾到后以弹窗形式出现。
 - 所有需要确认的操作（删除、修改、办结等）一律使用自定义确认弹窗：`frontend/src/confirm.ts` 的 `confirmDialog()` + `frontend/src/components/ConfirmDialog.vue`（已挂载于 `App.vue`），禁止使用浏览器原生 `confirm()` / `alert()`。

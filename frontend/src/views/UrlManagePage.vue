@@ -9,6 +9,16 @@
         <button class="btn btn-ghost" @click="resetForm">重置</button>
       </div>
 
+      <div v-if="!ready && !loadError" class="card settings-card state-card">
+        <Spinner text="正在加载网站设置…" />
+      </div>
+      <div v-else-if="loadError" class="card settings-card state-card error-card">
+        <p class="state-title">网站设置加载失败</p>
+        <p class="state-desc">{{ loadError }}</p>
+        <button class="btn btn-primary btn-sm" @click="reloadSettings">重试</button>
+      </div>
+      <template v-else>
+
       <section class="card settings-card">
         <div class="section-title">
           <h3>网站信息</h3>
@@ -87,6 +97,7 @@
           {{ loading ? '保存中…' : '保存设置' }}
         </button>
       </div>
+      </template>
     </div>
   </AdminShell>
 </template>
@@ -97,6 +108,7 @@ import { http, type SiteSettings } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
 import ToggleSwitch from '../components/ToggleSwitch.vue'
 import { showToast } from '../toast'
+import Spinner from '../components/Spinner.vue'
 
 const defaults: SiteSettings = {
   site_title: 'Wxuann QR Service',
@@ -106,10 +118,25 @@ const defaults: SiteSettings = {
 
 const form = reactive<SiteSettings>({ ...defaults })
 const loading = ref(false)
+const ready = ref(false)
+const loadError = ref('')
 
 async function loadSettings() {
-  const { data } = await http.get<SiteSettings>('/admin/settings')
-  Object.assign(form, data)
+  try {
+    const { data } = await http.get<SiteSettings>('/admin/settings')
+    Object.assign(form, data)
+    ready.value = true
+    loadError.value = ''
+  } catch (e: any) {
+    loadError.value = e.response?.data?.message || '网站设置加载失败，请稍后重试'
+    ready.value = true
+  }
+}
+
+function reloadSettings() {
+  ready.value = false
+  loadError.value = ''
+  loadSettings()
 }
 
 async function saveSettings() {
@@ -228,6 +255,18 @@ onMounted(loadSettings)
   justify-content: flex-end;
   padding-top: 4px;
 }
+
+.state-card {
+  align-items: center;
+  text-align: center;
+  color: var(--ink-subtle);
+  min-height: 160px;
+  justify-content: center;
+}
+.state-card.error-card { border-color: var(--danger-border); }
+.state-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.state-desc { margin-top: 2px; font-size: 13px; color: var(--ink-subtle); }
+.state-card .btn { margin-top: 8px; }
 
 @media (max-width: 640px) {
   .settings-grid,

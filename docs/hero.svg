@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Wxuann QR Service 设备资产扫码查询与后台管理系统</title>
+  <desc id="hero-desc">扫码查资产、遗失全闭环的资产管理系统：左侧为产品名称与能力说明，右侧为资产信息卡与遗失流程时间轴示例。</desc>
+
+  <defs>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#0c0e13" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cardGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#12151c" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="26" fill="#0c0e13"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="358.5" rx="25.25" fill="none" stroke="#1e2433" stroke-width="1.5"/>
+  <rect x="56" y="56" width="420" height="250" rx="18" fill="url(#glow)"/>
+
+  <g id="title-block" transform="translate(56 44)">
+    <text x="0" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="3" fill="#38bdf8">WXUANN QR SERVICE · 设备资产管理系统</text>
+
+    <text x="0" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="48" font-weight="700" fill="#e9edf5">扫码查资产，遗失全闭环</text>
+
+    <text x="0" y="142" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#9aa4b5">每件资产一个二维码，扫码即见详情；</text>
+    <text x="0" y="172" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#9aa4b5">遗失上报、找回办结全程留痕，每次操作自动记录系统日志。</text>
+
+    <g transform="translate(0 214)">
+      <rect x="0" y="0" width="112" height="28" rx="14" fill="#171b25" stroke="#1e2433"/>
+      <text x="16" y="19" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="0.5" fill="#5d6778">V2.2.0</text>
+      <text x="140" y="19" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#5d6778">Vue 3 · Node.js · MySQL 8</text>
+      <text x="140" y="40" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#5d6778">Docker 一键部署 · 前后端分离</text>
+    </g>
+  </g>
+
+  <g id="project-proof" transform="translate(688 56)">
+    <rect x="0" y="0" width="456" height="168" rx="14" fill="#12151c" stroke="#1e2433"/>
+    <rect x="0" y="0" width="456" height="168" rx="14" fill="url(#cardGlow)"/>
+
+    <g transform="translate(20 20)">
+      <g fill="#38bdf8">
+        <rect x="0" y="0" width="7" height="7" rx="1"/>
+        <rect x="11" y="0" width="7" height="7" rx="1"/>
+        <rect x="0" y="11" width="7" height="7" rx="1"/>
+        <rect x="11" y="11" width="7" height="7" rx="1"/>
+      </g>
+      <text x="30" y="15" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="2" fill="#5d6778">ASSET INFO · 资产信息</text>
+      <g transform="translate(392 0)">
+        <rect x="0" y="0" width="24" height="13" rx="6.5" fill="rgba(52,211,153,0.14)" stroke="rgba(52,211,153,0.4)"/>
+        <circle cx="7" cy="6.5" r="2.6" fill="#34d399"/>
+        <text x="14" y="10" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#6ee7b7">已登记</text>
+      </g>
+    </g>
+
+    <text x="20" y="82" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" font-weight="600" letter-spacing="0.5" fill="#e9edf5">WA0010CTB</text>
+
+    <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14">
+      <text x="20" y="114" fill="#5d6778">TAG</text>
+      <text x="436" y="114" text-anchor="end" fill="#c7cedb">会议室投影仪</text>
+      <text x="20" y="138" fill="#5d6778">类别</text>
+      <text x="436" y="138" text-anchor="end" fill="#c7cedb">电子设备</text>
+      <text x="20" y="162" fill="#5d6778">登记时间</text>
+      <text x="436" y="162" text-anchor="end" fill="#c7cedb" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">2026-08</text>
+    </g>
+  </g>
+
+  <g id="lifecycle-proof" transform="translate(688 240)">
+    <text x="20" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" letter-spacing="2" fill="#5d6778">LIFECYCLE · 遗失流程</text>
+
+    <g transform="translate(20 52)">
+      <circle cx="0" cy="0" r="13" fill="#34d399"/>
+      <path d="M -4.6 0 L -1.4 3.4 L 4.8 -3.4" fill="none" stroke="#06121c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="13" y1="0" x2="183" y2="0" stroke="#1e2433" stroke-width="2"/>
+      <circle cx="196" cy="0" r="13" fill="#0ea5e9"/>
+      <circle cx="196" cy="0" r="4.5" fill="#ffffff"/>
+      <line x1="209" y1="0" x2="379" y2="0" stroke="#1e2433" stroke-width="2"/>
+      <circle cx="392" cy="0" r="13" fill="#1e2433" stroke="#2a3142" stroke-width="2"/>
+      <circle cx="392" cy="0" r="3.6" fill="#5d6778"/>
+
+      <text x="0" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#9aa4b5">登记丢失</text>
+      <text x="196" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#9aa4b5">待取回</text>
+      <text x="392" y="32" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" fill="#9aa4b5">已办结</text>
+    </g>
+  </g>
+</svg>

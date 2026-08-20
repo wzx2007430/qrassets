@@ -6,6 +6,7 @@ import { authRouter } from './routes/auth.js'
 import { devicesRouter, publicDevicesRouter } from './routes/devices.js'
 import { categoriesRouter } from './routes/categories.js'
 import { lostDevicesRouter } from './routes/lost-devices.js'
+import { logsRouter } from './routes/logs.js'
 import { statsRouter } from './routes/stats.js'
 import { adminSettingsRouter, publicSettingsRouter } from './routes/settings.js'
 
@@ -27,6 +28,7 @@ app.use('/api/admin/devices', devicesRouter)
 app.use('/api/admin/categories', categoriesRouter)
 app.use('/api/admin/stats', statsRouter)
 app.use('/api/admin/lost-devices', lostDevicesRouter)
+app.use('/api/admin/logs', logsRouter)
 app.use('/api/settings', publicSettingsRouter)
 app.use('/api/admin/settings', adminSettingsRouter)
 

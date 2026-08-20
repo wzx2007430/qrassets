@@ -25,7 +25,15 @@
             </button>
           </div>
         </div>
-        <div v-if="!categories.length" class="empty-card">
+        <div v-if="!ready && !loadError" class="empty-card">
+          <Spinner text="正在加载类别…" />
+        </div>
+        <div v-else-if="loadError" class="empty-card error-card">
+          <p class="empty-title">类别加载失败</p>
+          <p class="empty-sub">{{ loadError }}</p>
+          <button class="btn btn-sm" @click="reload">重试</button>
+        </div>
+        <div v-else-if="!categories.length" class="empty-card">
           <p class="empty-title">暂无类别</p>
           <p class="empty-sub">点击右上角「添加类别」创建第一个分类</p>
         </div>
@@ -54,6 +62,7 @@ import { http, type Category } from '../api/http'
 import AdminShell from '../components/AdminShell.vue'
 import { showToast } from '../toast'
 import { confirmDialog } from '../confirm'
+import Spinner from '../components/Spinner.vue'
 
 const categories = ref<Category[]>([])
 const modalOpen = ref(false)
@@ -61,10 +70,25 @@ const name = ref('')
 const editingName = ref('')
 const saving = ref(false)
 const deletingName = ref('')
+const ready = ref(false)
+const loadError = ref('')
 
 async function load() {
-  const { data } = await http.get('/admin/categories')
-  categories.value = data.categories
+  try {
+    const { data } = await http.get('/admin/categories')
+    categories.value = data.categories
+    ready.value = true
+    loadError.value = ''
+  } catch (e: any) {
+    loadError.value = e.response?.data?.message || '类别加载失败，请稍后重试'
+    ready.value = true
+  }
+}
+
+function reload() {
+  ready.value = false
+  loadError.value = ''
+  load()
 }
 
 function openAdd() {
@@ -168,4 +192,6 @@ onMounted(load)
 
 .empty-title { font-size: 15px; font-weight: 500; color: var(--ink); }
 .empty-sub { font-size: 13px; color: var(--ink-subtle); }
+.empty-card.error-card { border-color: var(--danger-border); }
+.empty-card.error-card .btn { margin-top: 4px; }
 </style>

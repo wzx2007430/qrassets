@@ -134,6 +134,23 @@ export async function ensureSchema() {
       KEY idx_status (STATUS)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS operation_log (
+      ID INT NOT NULL AUTO_INCREMENT,
+      DEVICE_ID INT NULL,
+      SN VARCHAR(15) NOT NULL DEFAULT '',
+      TAG VARCHAR(255) NOT NULL DEFAULT '',
+      TYPE VARCHAR(50) NOT NULL DEFAULT '',
+      CAT VARCHAR(1) NOT NULL DEFAULT '' COMMENT '标签类别：SN 第二位字母',
+      ACTION VARCHAR(20) NOT NULL COMMENT '日志类型：add/update/delete/import/batch/lost/recover/close',
+      DETAIL MEDIUMTEXT NULL,
+      CREATED_AT DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (ID),
+      KEY idx_action (ACTION),
+      KEY idx_created (CREATED_AT)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `)
+
   await backfillLostRecords()
 
   await ensureDeviceSnUnique()

@@ -20,6 +20,10 @@
 
     <div v-else-if="error" class="empty-card error">{{ error }}</div>
 
+    <div v-else-if="loading" class="empty-card scan-card">
+      <Spinner text="正在查询资产信息…" size="lg" />
+    </div>
+
     <div v-else-if="device" class="card">
       <div class="device-head">
         <div class="sn-wrap">
@@ -217,12 +221,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { http, type Device, type SiteSettings } from '../api/http'
 import { showToast } from '../toast'
+import Spinner from '../components/Spinner.vue'
 import { setManualTheme, watchThemeAttribute } from '../theme'
 
 const route = useRoute()
 const device = ref<Device | null>(null)
 const error = ref('')
 const queried = ref(false)
+const loading = ref(false)
 const isLight = ref(false)
 let stopThemeWatch: (() => void) | undefined
 const foundConfirmOpen = ref(false)
@@ -348,6 +354,7 @@ onMounted(async () => {
   const sn = String(route.query.SN || '').trim()
   if (!sn) return
   queried.value = true
+  loading.value = true
   try {
     const { data } = await http.get<Device>(`/devices/${encodeURIComponent(sn)}`)
     device.value = data
@@ -357,6 +364,8 @@ onMounted(async () => {
     } else {
       error.value = e.response?.data?.message || '查询失败，请稍后重试'
     }
+  } finally {
+    loading.value = false
   }
 })
 
@@ -366,9 +375,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.container { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+.container { max-width: 560px; margin: 0 auto; padding: 20px 16px 32px; }
 
-.topbar { display: flex; align-items: center; gap: 10px; padding: 14px 4px 24px; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 14px 4px 18px; }
 
 .version-badge {
   font-size: 10px;
@@ -586,7 +595,7 @@ onBeforeUnmount(() => {
   background: var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-xl);
-  padding: 56px 24px;
+  padding: 44px 24px;
   text-align: center;
   color: var(--ink-subtle);
   font-size: 16px;
