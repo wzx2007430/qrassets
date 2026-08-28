@@ -1,5 +1,5 @@
 <template>
-  <div v-if="state.open" class="modal-overlay" @click.self="cancel">
+  <div v-if="state.open" class="modal-overlay" v-click-guard @click.self="cancel">
     <div class="modal confirm-dialog">
       <div class="confirm-header">
         <h3>{{ state.title }}</h3>

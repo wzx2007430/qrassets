@@ -40,7 +40,7 @@
       </div>
     </div>
 
-    <div v-if="modalOpen" class="modal-overlay" @click.self="modalOpen = false">
+    <div v-if="modalOpen" class="modal-overlay" v-click-guard @click.self="modalOpen = false">
       <form class="modal" @submit.prevent="save">
         <h3>{{ editingName ? '重命名类别' : '添加类别' }}</h3>
         <div class="field">

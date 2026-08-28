@@ -208,7 +208,7 @@
     </div>
 
     <!-- 通知配置弹窗：选择通知方式 → 下一步 → 具体配置 -->
-    <div v-if="notifyOpen" class="modal-overlay" @click.self="closeNotifyModal">
+    <div v-if="notifyOpen" class="modal-overlay" v-click-guard @click.self="closeNotifyModal">
       <div class="modal notify-modal">
         <div class="notify-modal-head">
           <h3>{{ modalTitle }}</h3>
@@ -310,7 +310,7 @@
       </div>
     </div>
     <!-- 通知方式编辑弹窗：添加 / 修改通知管理中的通知项 -->
-    <div v-if="notifyEditOpen" class="modal-overlay" @click.self="closeNotifyItemEditor">
+    <div v-if="notifyEditOpen" class="modal-overlay" v-click-guard @click.self="closeNotifyItemEditor">
       <div class="modal notify-modal">
         <div class="notify-modal-head">
           <h3>{{ editingNotifyItemIndex >= 0 ? '修改通知方式' : '添加通知方式' }}</h3>
@@ -855,9 +855,9 @@ async function saveSettings(): Promise<boolean> {
   }
 }
 
-async function saveNotifyConfig() {
-  const ok = await saveSettings()
-  if (ok) closeNotifyModal()
+function saveNotifyConfig() {
+  closeNotifyModal()
+  showToast('配置已暂存，点击「保存设置」后生效')
 }
 
 function resetForm() {

@@ -118,7 +118,7 @@
       </div>
     </div>
 
-    <div v-if="modalOpen" class="modal-overlay" @click.self="modalOpen = false">
+    <div v-if="modalOpen" class="modal-overlay" v-click-guard @click.self="modalOpen = false">
       <form class="modal modal-add" @submit.prevent="save">
         <h3>{{ editing ? '修改资产' : '添加资产' }}</h3>
         <div class="modal-grid">
@@ -193,7 +193,7 @@
       </form>
     </div>
 
-    <div v-if="batchOpen" class="modal-overlay" @click.self="batchOpen = false">
+    <div v-if="batchOpen" class="modal-overlay" v-click-guard @click.self="batchOpen = false">
       <form class="modal" @submit.prevent="saveBatch">
         <h3>批量修改（{{ selectedIds.length }} 项）</h3>
         <div class="field">
@@ -216,7 +216,7 @@
       </form>
     </div>
 
-    <div v-if="importExportOpen" class="modal-overlay" @click.self="closeImportExport">
+    <div v-if="importExportOpen" class="modal-overlay" v-click-guard @click.self="closeImportExport">
       <div class="modal modal-import-export">
         <div class="modal-head">
           <h3>导入 / 导出</h3>

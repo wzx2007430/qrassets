@@ -279,7 +279,7 @@
       </section>
       </template>
     </div>
-      <div v-if="detailOpen" class="modal-overlay" @click.self="detailOpen = false">
+      <div v-if="detailOpen" class="modal-overlay" v-click-guard @click.self="detailOpen = false">
         <div ref="modalFocusEl" tabindex="-1" class="modal detail-modal">
           <div class="modal-header">
             <h3>遗失资产详情</h3>

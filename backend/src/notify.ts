@@ -235,9 +235,18 @@ export async function isBlockedWebhookUrl(rawUrl: string): Promise<string | null
       if (blocked) return '出于安全考虑，不允许访问内网/回环地址'
     }
   } catch {
-    return 'Post URL 域名解析失败，请检查地址是否正确'
+    throw new Error('Post URL 域名解析失败，请检查地址是否正确')
   }
   return null
+}
+
+// 保存时校验 WebHook URL：仅拦截明确的内网/回环地址；DNS 解析异常不阻止保存（发送与测试时仍会严格校验）
+export async function checkWebhookUrlForSave(rawUrl: string): Promise<string | null> {
+  try {
+    return await isBlockedWebhookUrl(rawUrl)
+  } catch {
+    return null
+  }
 }
 
 // 邮箱 SMTP 网关配置（由后台「通知管理 → 邮箱」填写）
@@ -426,7 +435,14 @@ export async function notifyLost(device: any, lostTime: Date): Promise<void> {
           if (item.type === 'email') {
             const to = String(map.get('contact_email') || '').trim()
             const template = String(item.template ?? '')
-            if (!to || !template.trim()) return
+            if (!to) {
+              console.log(`[notify] 邮件通知「${item.name}」跳过：未配置联系邮箱（contact_email）`)
+              return
+            }
+            if (!template.trim()) {
+              console.log(`[notify] 邮件通知「${item.name}」跳过：邮件内容模板为空`)
+              return
+            }
             const subject = renderTemplate(String(item.subject ?? '物品遗落，请联系我'), vars)
             const smtp = parseSmtpConfig(map)
             if (smtp) {

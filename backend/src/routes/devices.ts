@@ -633,7 +633,7 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
       locked = true
       await conn.beginTransaction()
       const [rows] = await conn.query<any[]>(
-        'SELECT ID, SN, STATUS, TYPE, TAG FROM device WHERE ID IN (?)',
+        'SELECT ID, SN, STATUS, TYPE, TAG, TIME, NOTE, N1, N2 FROM device WHERE ID IN (?)',
         [ids]
       )
       if (!rows.length) {
@@ -757,7 +757,7 @@ publicDevicesRouter.post('/:sn/found', async (req, res, next) => {
     if (!sn) {
       return res.status(400).json({ message: '资产序列号不能为空' })
     }
-    const [rows] = await pool.query<any[]>('SELECT ID, SN, STATUS, TAG, TYPE FROM device WHERE SN = ? LIMIT 1', [sn])
+    const [rows] = await pool.query<any[]>('SELECT ID, SN, STATUS, TAG, TYPE, TIME, NOTE, N1, N2 FROM device WHERE SN = ? LIMIT 1', [sn])
     if (!rows.length) {
       return res.status(404).json({ message: '未找到该资产信息' })
     }

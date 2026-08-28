@@ -83,7 +83,7 @@
       </div>
 
       <!-- 详情弹窗 -->
-      <div v-if="detailOpen" class="modal-overlay" @click.self="detailOpen = false">
+      <div v-if="detailOpen" class="modal-overlay" v-click-guard @click.self="detailOpen = false">
         <div class="modal detail-modal">
           <div class="modal-header">
             <h3>资产详情</h3>

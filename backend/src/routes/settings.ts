@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { pool } from '../db.js'
 import { requireAuth } from '../auth.js'
 import { setAdminPass, verifyAdminPass } from '../admin-pass.js'
-import { isBlockedWebhookUrl, parseNotifyItems, parseSmtpConfig, renderTemplate, sendEmail, sendWebhook, validateWebhook, webhookErrorFromBody, WEBHOOK_CONTENT_TYPES, WEBHOOK_METHODS, TEST_VARS, type NotifyItem, type WebhookConfig } from '../notify.js'
+import { checkWebhookUrlForSave, isBlockedWebhookUrl, parseNotifyItems, parseSmtpConfig, renderTemplate, sendEmail, sendWebhook, validateWebhook, webhookErrorFromBody, WEBHOOK_CONTENT_TYPES, WEBHOOK_METHODS, TEST_VARS, type NotifyItem, type WebhookConfig } from '../notify.js'
 
 const SETTING_KEYS = [
   'site_title',
@@ -197,7 +197,7 @@ adminSettingsRouter.put('/', async (req, res, next) => {
           if (error) {
             return res.status(400).json({ message: `通知方式「${label}」：${error}` })
           }
-          const blocked = await isBlockedWebhookUrl(webhook.url)
+          const blocked = await checkWebhookUrlForSave(webhook.url)
           if (blocked) {
             return res.status(400).json({ message: `通知方式「${label}」：${blocked}` })
           }
@@ -331,7 +331,12 @@ adminSettingsRouter.post('/notifications/test', async (req, res, next) => {
       }
     }
 
-    const blocked = await isBlockedWebhookUrl(webhook.url)
+    let blocked: string | null = null
+    try {
+      blocked = await isBlockedWebhookUrl(webhook.url)
+    } catch (err) {
+      return res.status(400).json({ message: `${webhook.name ? `WebHook「${webhook.name}」：` : ''}${(err as Error).message || '域名解析失败'}` })
+    }
     if (blocked) {
       return res.status(400).json({ message: `${webhook.name ? `WebHook「${webhook.name}」：` : ''}${blocked}` })
     }

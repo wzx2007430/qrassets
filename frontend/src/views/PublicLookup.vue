@@ -90,7 +90,7 @@
     </div>
 
     <!-- 捡到物品确认弹窗 -->
-    <div v-if="foundConfirmOpen" class="modal-overlay" @click.self="foundConfirmOpen = false">
+    <div v-if="foundConfirmOpen" class="modal-overlay" v-click-guard @click.self="foundConfirmOpen = false">
       <div class="confirm-modal">
         <div class="modal-header">
           <h3>确认上报拾到物品</h3>
@@ -125,7 +125,7 @@
     </div>
 
     <!-- 确认成功后的联系方式弹窗 -->
-    <div v-if="foundSuccessOpen" class="modal-overlay" @click.self="foundSuccessOpen = false">
+    <div v-if="foundSuccessOpen" class="modal-overlay" v-click-guard @click.self="foundSuccessOpen = false">
       <div class="success-modal">
         <div class="modal-header">
           <h3>上报成功</h3>
@@ -173,7 +173,7 @@
     </div>
 
     <!-- 恢复已登记密码验证弹窗 -->
-    <div v-if="recoverOpen" class="modal-overlay" @click.self="recoverOpen = false">
+    <div v-if="recoverOpen" class="modal-overlay" v-click-guard @click.self="recoverOpen = false">
       <div class="recover-modal">
         <div class="modal-header">
           <h3>恢复已登记状态</h3>
