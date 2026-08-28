@@ -4,6 +4,7 @@ import { requireAuth } from '../auth.js'
 import { verifyAdminPass } from '../admin-pass.js'
 import { createRateLimiter } from '../rate-limit.js'
 import { snCategory, writeOperationLog } from '../log.js'
+import { notifyLost } from '../notify.js'
 
 export const devicesRouter = Router()
 export const publicDevicesRouter = Router()
@@ -548,6 +549,7 @@ devicesRouter.put('/:id', async (req, res, next) => {
     const updateParams = isClosed !== null
       ? [tag, type, time, note, n1, n2, status, isClosed, showNote, showN1, showN2, id]
       : [tag, type, time, note, n1, n2, status, showNote, showN1, showN2, id]
+    let lostTime: Date | null = null
     const conn = await pool.getConnection()
     try {
       await conn.beginTransaction()
@@ -555,6 +557,8 @@ devicesRouter.put('/:id', async (req, res, next) => {
       if (status === 0) {
         // 状态改为丢失时创建一条遗失记录，登记时间为数据库当前时间
         await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [id, sn])
+        const [lostTimeRows] = await conn.query<any[]>('SELECT LOST_TIME FROM lost_record WHERE ID = LAST_INSERT_ID()')
+        lostTime = lostTimeRows[0]?.LOST_TIME ?? null
       }
       if (type) {
         await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
@@ -579,6 +583,10 @@ devicesRouter.put('/:id', async (req, res, next) => {
         await writeOperationLog(conn, { deviceId: id, sn, tag, type, cat: snCategory(sn), action: 'recover', detail: `资产恢复为已登记（SN=${sn}）` })
       }
       await conn.commit()
+      if (status === 0 && Number(oldRow.STATUS) === 1) {
+        // 资产被标记为丢失：异步发送遗失通知（短信/邮箱/WebHook），失败不影响主流程
+        notifyLost({ ...oldRow, SN: sn, TAG: tag, TYPE: type, TIME: time, NOTE: note, N1: n1, N2: n2 }, lostTime || new Date())
+      }
       res.json({ ok: true })
     } catch (err) {
       await conn.rollback().catch(() => {})
@@ -632,6 +640,7 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
         await conn.rollback()
         return res.status(400).json({ message: '未找到选中的资产' })
       }
+      const lostRows: any[] = []
 
       // 冻结检查：批量包含丢失资产时禁止修改标签类别
       if (cat && rows.some((row) => Number(row.STATUS) === 0)) {
@@ -672,6 +681,8 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
         if (newStatus === 0 && oldStatus !== 0) {
           // 批量改为丢失时创建遗失记录
           await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [row.ID, row.SN])
+          const [lostTimeRows] = await conn.query<any[]>('SELECT LOST_TIME FROM lost_record WHERE ID = LAST_INSERT_ID()')
+          lostRows.push({ ...row, SN: sn, TYPE: newType, STATUS: newStatus, LOST_TIME: lostTimeRows[0]?.LOST_TIME ?? null })
           await writeOperationLog(conn, { deviceId: row.ID, sn: row.SN, tag: row.TAG, type: row.TYPE, cat: snCategory(row.SN), action: 'lost', detail: `批量修改：资产标记为丢失（SN=${row.SN}）` })
         } else if (newStatus === 1 && oldStatus === 0) {
           // 批量恢复已登记时，办结该资产所有待处理遗失记录
@@ -690,6 +701,10 @@ devicesRouter.post('/batch-update', async (req, res, next) => {
         await conn.query('INSERT INTO category (name) VALUES (?) ON DUPLICATE KEY UPDATE name = VALUES(name)', [type])
       }
       await conn.commit()
+      for (const lostRow of lostRows) {
+        // 批量标记丢失：异步发送遗失通知（登记时间取数据库记录值）
+        notifyLost(lostRow, lostRow.LOST_TIME || new Date())
+      }
       res.json({ ok: true, updated: rows.length })
     } catch (err) {
       if (locked) await conn.rollback().catch(() => {})
@@ -754,9 +769,12 @@ publicDevicesRouter.post('/:sn/found', async (req, res, next) => {
     try {
       await conn.beginTransaction()
       await conn.query('INSERT INTO lost_record (DEVICE_ID, SN, STATUS) VALUES (?, ?, 0)', [device.ID, device.SN])
+      const [lostTimeRows] = await conn.query<any[]>('SELECT LOST_TIME FROM lost_record WHERE ID = LAST_INSERT_ID()')
       await conn.query('UPDATE device SET STATUS = 0, IS_CLOSED = 0 WHERE ID = ?', [device.ID])
       await writeOperationLog(conn, { deviceId: device.ID, sn: device.SN, tag: device.TAG, type: device.TYPE, cat: snCategory(device.SN), action: 'lost', detail: `查询页上报拾到：资产标记为丢失（SN=${device.SN}，TAG=${device.TAG || '—'}）` })
       await conn.commit()
+      // 上报拾到：异步发送遗失通知（短信/邮箱/WebHook），失败不影响主流程
+      notifyLost(device, lostTimeRows[0]?.LOST_TIME || new Date())
       res.json({ ok: true, message: '已上报拾到，该物品已标记为丢失' })
     } catch (err) {
       await conn.rollback().catch(() => {})

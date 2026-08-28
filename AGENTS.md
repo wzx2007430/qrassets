@@ -78,7 +78,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 ## 技术栈
 
 - 前端：Vue 3、TypeScript、Vite、Vue Router、Axios。
-- 后端：Node.js、Express、TypeScript、mysql2、jsonwebtoken。
+- 后端：Node.js、Express、TypeScript、mysql2、jsonwebtoken、nodemailer（SMTP 邮件）。
 - 数据库：MySQL 8。
 - 部署：Docker、Nginx。
 
@@ -125,7 +125,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
   - `code` VARCHAR(2)，两位类别识别码，唯一索引 `uq_category_code`，从 `01` 开始分配。
 - `website_setting`
   - `setting_key` VARCHAR(50) 主键。
-  - `setting_value` MEDIUMTEXT，保存网站标题（`site_title`）、联系电话（`contact_phone`）、联系邮箱（`contact_email`）、通知开关（`enable_sms` / `enable_email`，`1` 显示 `0` 隐藏）、管理员密码（`admin_pass`，scrypt 加盐哈希）等设置。
+  - `setting_value` MEDIUMTEXT，保存网站标题（`site_title`）、联系电话（`contact_phone`）、联系邮箱（`contact_email`）、通知开关（`enable_sms` / `enable_email`，`1` 显示 `0` 隐藏）、联系失主模板（`notify_sms_template` / `notify_email_subject` / `notify_email_template` / `notify_email_html`）、通知管理列表（`notify_items`，JSON 数组，邮箱/WebHook 通知项，同一类型可多条，上限 20 条）、SMTP 网关（`smtp_host` / `smtp_port` / `smtp_user` / `smtp_pass` / `smtp_from` / `smtp_secure`）、管理员密码（`admin_pass`，scrypt 加盐哈希）等设置。
 
 ## API 路由
 
@@ -135,7 +135,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - `GET /api/devices/:sn`
 - `POST /api/devices/:sn/found`（前台上报拾到：创建遗失记录并将资产标记为丢失）
 - `POST /api/devices/:sn/recover`（前台恢复：验证管理员密码后，办结该资产待处理遗失记录，将丢失资产恢复为已登记并标记已办结）
-- `GET /api/settings`
+- `GET /api/settings`（公开设置：网站标题、联系方式、通知开关与联系失主模板，不含 WebHook / SMTP 配置）
 
 后台接口，需 `Authorization: Bearer <token>`：
 
@@ -156,8 +156,9 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - `POST /api/admin/categories`
 - `PUT /api/admin/categories/:name`
 - `DELETE /api/admin/categories/:name`
-- `GET /api/admin/settings`
-- `PUT /api/admin/settings`
+- `GET /api/admin/settings`（完整设置；`notify_items` 解析为 JSON 数组，SMTP 密码不回显，仅返回 `smtp_pass_set` 标记是否已配置）
+- `PUT /api/admin/settings`（校验并保存全部设置；通知项逐条校验，SMTP 密码留空表示保持已保存值）
+- `POST /api/admin/settings/notifications/test`（通知测试：短信/邮箱返回模板渲染预览，WebHook 真实发送一次）
 - `POST /api/admin/settings/password`（修改管理员密码：验证当前密码后写入数据库，优先于环境变量 `ADMIN_PASS`）
 - `GET /api/health`
 
@@ -180,8 +181,10 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 遗失资产办结（`POST /api/admin/lost-devices/:id/close`）时将该条遗失记录置为已办结并记录办结时间；该资产无其他待处理记录时设置 `IS_CLOSED=1` 且 `STATUS=1`（恢复为已登记），多次遗失的记录全部保留在列表中（已办结区）。
 - 查询页（`PublicLookup.vue`）对丢失资产显示“恢复已登记（失主专用）”按钮：输入管理员密码验证通过后，通过 `POST /api/devices/:sn/recover` 办结该资产待处理遗失记录，并将资产恢复为 `STATUS=1`、`IS_CLOSED=1`，无需登录后台。
 - 查询页对已登记资产显示“我捡到了这件物品”按钮：确认弹窗后通过 `POST /api/devices/:sn/found` 上报拾到，创建遗失记录并将资产状态更新为丢失，随后通知失主，弹窗展示短信/邮箱两种联系失主方式（外部不单独显示联系按钮）。
-- 查询页短信为预设内容（“XXX物品遗落，请联系我…请具体告知拾取位置及如何找回”），邮箱通过邮件客户端发送；联系方式（电话/邮箱）来自 `website_setting`。
+- 查询页联系失主内容模板可在“网站管理 → 联系失主”配置（短信 `notify_sms_template`、邮件主题 `notify_email_subject` / 正文 `notify_email_template`），支持 `{{SN}}`、`{{TAG}}`、`{{TYPE}}`、`{{LOST_TIME}}` 等 Liquid 风格占位符（大小写不敏感，未知占位符原样保留）；未配置模板时使用默认文案。短信通过系统短信客户端发送（`sms:`）、邮箱通过邮件客户端发送（`mailto:`）；联系方式（电话/邮箱）来自 `website_setting`。
 - 查询页联系失主按钮由 `enable_sms` / `enable_email` 开关控制（`1` 显示，`0` 隐藏），且需同时填写对应号码/邮箱才显示。
+- 通知管理（`notify_items`，网站管理页配置）：资产标记为遗失时（单条修改 `PUT /api/admin/devices/:id`、批量修改、查询页上报拾到 `POST /api/devices/:sn/found`）异步发送全部已启用通知项（邮箱 / WebHook，同一类型可配置多条，上限 20 条），发送失败不影响主流程；无已启用通知项时不发送。
+- 邮箱通知经 SMTP 网关（`smtp_*`）真实发送至 `contact_email`，未配置 SMTP 时仅渲染模板并记录模拟日志；WebHook 为真实 HTTP 推送（支持 GET/POST/PUT/PATCH、application/json 或 multipart/form-data、自定义 Header，`application/json` 请求体中的占位符值自动 JSON 转义），带 SSRF 防护（拒绝内网 / 保留地址）；短信无网关，系统不自动发送短信。
 - 管理员密码可在“网站管理”页在线修改：使用 scrypt 加盐哈希存入 `website_setting.admin_pass`，优先于环境变量 `ADMIN_PASS`，修改后立即生效（登录与前台“恢复已登记”均生效）。
 
 ## 安全要求
@@ -199,8 +202,9 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 页面文件放在 `frontend/src/views/`。
 - API 请求统一通过 `frontend/src/api/http.ts` 的 `http` 实例。
 - 主题使用 `data-theme` 与 CSS 变量；进入页面时按本地时间自动决定主题（06:00-18:00 亮色、其余暗色），逻辑集中在 `frontend/src/theme.ts`。页面保留手动切换按钮（后台左侧栏、查询页顶栏），手动切换本次会话内优先、不写 `localStorage`，刷新后重新按时间决定。
-- 后台左侧 Tab 包含：总览（控制中心）、资产列表、遗失资产（有待处理记录时左侧导航显示红色数量徽标）、系统日志、类别管理、网站管理；主题切换按钮放在退出登录同一行，`powered by` 单独一行置于页面底部。
+- 后台左侧 Tab 包含：总览（控制中心）、资产列表、遗失资产（有待处理记录时左侧导航显示红色数量徽标）、系统日志、类别管理、网站管理；底部按钮顺序为：收起/展开 → 切换主题 → 退出登录，`powered by` 单独一行置于页面底部；侧栏展开/收起状态由 `frontend/src/railState.ts` 模块级共享，会话内记忆，切换页面不重置。
 - 控制中心（`DashboardPage.vue`）：统计卡片、资产数量趋势（最近 12 个月，悬停查看年月与数量）、实时动态（保留最近 5 条）、遗失资产面板（待处理列表与最近办结记录保持同高，详情弹窗内可办结）、类别占比、最近登记资产列表（底部“查看更多”跳转资产列表页）。
+- 网站管理页（`UrlManagePage.vue`）：基本信息、联系失主（短信/邮件模板与展示开关）、通知管理（邮箱/WebHook 通知项列表：添加/修改/删除/启用停用/一键测试）、SMTP 网关；占位符说明使用 `frontend/src/components/PlaceholderNotes.vue`，下拉选择使用 `frontend/src/components/SelectDropdown.vue`。
 - 查询页提示词精简为仅“通知”类按钮；联系失主按钮仅在上报拾到后以弹窗形式出现。
 - 所有需要确认的操作（删除、修改、办结等）一律使用自定义确认弹窗：`frontend/src/confirm.ts` 的 `confirmDialog()` + `frontend/src/components/ConfirmDialog.vue`（已挂载于 `App.vue`），禁止使用浏览器原生 `confirm()` / `alert()`。
 - 页面所有时间展示统一为北京时间（UTC+8），由后端格式化后直接展示，前端不做时区转换。
@@ -216,6 +220,7 @@ GitHub 发布仓库：`https://github.com/wzx2007430/qrassets.git`（只提交 `
 - 数据库连接通过 `backend/src/db.ts` 的 `pool`。
 - 时间统一以 UTC 存储（mysql2 `timezone: 'Z'`，连接会话执行 `SET time_zone='+00:00'`），接口输出统一转换为北京时间（UTC+8），格式 `YYYY-MM-DD HH:mm`。
 - 表结构变更同步维护 `backend/src/db.ts` 与 `docker/mysql/init/01-init.sql`。
+- 遗失通知逻辑集中在 `backend/src/notify.ts`：`{{KEY}}` 占位符渲染（大小写不敏感）、WebHook 发送（fetch）与 SSRF 防护、SMTP 邮件发送（nodemailer）；资产标记为遗失时在 `devices.ts` 中异步调用 `notifyLost`。
 - JSON 请求体上限使用 `express.json({ limit: '15mb' })`。
 - 涉及 ID/SN 分配的写操作（导入、新建、批量修改）使用 MySQL advisory lock `qrservice_device_write` 串行化。
 

@@ -10,29 +10,32 @@
       <span class="sd-value">{{ selectedLabel || placeholder }}</span>
       <svg class="sd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
     </button>
-    <Transition name="sd-drop">
-      <div v-if="open" class="sd-menu" role="listbox">
-        <button
-          v-for="(opt, index) in options"
-          :key="String(opt.value)"
-          type="button"
-          role="option"
-          class="sd-option"
-          :aria-selected="activeIndex === index"
-          :class="{ active: modelValue === opt.value || activeIndex === index }"
-          @click="choose(opt)"
-          @mouseenter="activeIndex = index"
-        >
-          {{ opt.label }}
-        </button>
-        <div v-if="!options.length" class="sd-empty">无可用选项</div>
-      </div>
-    </Transition>
+    <!-- 菜单挂载到 body：避免被弹窗/滚动容器裁剪，并自动向上翻转避免超出可视区 -->
+    <Teleport to="body">
+      <Transition name="sd-drop">
+        <div v-if="open && menuStyle" ref="menuRef" class="sd-menu" :style="menuStyle" role="listbox">
+          <button
+            v-for="(opt, index) in options"
+            :key="String(opt.value)"
+            type="button"
+            role="option"
+            class="sd-option"
+            :aria-selected="activeIndex === index"
+            :class="{ active: modelValue === opt.value || activeIndex === index }"
+            @click="choose(opt)"
+            @mouseenter="activeIndex = index"
+          >
+            {{ opt.label }}
+          </button>
+          <div v-if="!options.length" class="sd-empty">无可用选项</div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 interface Option {
   label: string
@@ -52,8 +55,38 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: string | number): void }>()
 
 const root = ref<HTMLElement | null>(null)
+const menuRef = ref<HTMLElement | null>(null)
 const open = ref(false)
 const activeIndex = ref(-1)
+const menuStyle = ref<Record<string, string> | null>(null)
+
+const MENU_MAX_HEIGHT = 260
+// 估算菜单高度：每项约 37px，加上下 padding 与边框
+function estimatedMenuHeight() {
+  return Math.min(props.options.length * 37 + 10, MENU_MAX_HEIGHT)
+}
+
+// 依据 trigger 位置计算固定定位：下方空间不足时向上翻转
+function positionMenu() {
+  const el = root.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const menuHeight = estimatedMenuHeight()
+  const spaceBelow = window.innerHeight - rect.bottom
+  const flipUp = spaceBelow < menuHeight && rect.top > spaceBelow
+  const style: Record<string, string> = {
+    position: 'fixed',
+    left: `${Math.max(8, rect.left)}px`,
+    width: `${rect.width}px`,
+    zIndex: '60'
+  }
+  if (flipUp) {
+    style.bottom = `${Math.max(8, window.innerHeight - rect.top + 6)}px`
+  } else {
+    style.top = `${rect.bottom + 6}px`
+  }
+  menuStyle.value = style
+}
 
 const selectedLabel = computed(() => props.options.find((o) => o.value === props.modelValue)?.label ?? '')
 
@@ -65,7 +98,6 @@ function resetActiveIndex() {
 function toggle() {
   if (props.disabled) return
   open.value = !open.value
-  if (open.value) resetActiveIndex()
 }
 
 function choose(opt: Option) {
@@ -75,7 +107,9 @@ function choose(opt: Option) {
 }
 
 function onDocClick(e: MouseEvent) {
-  if (root.value && !root.value.contains(e.target as Node)) {
+  if (!open.value) return
+  const target = e.target as Node
+  if (root.value && !root.value.contains(target) && !menuRef.value?.contains(target)) {
     open.value = false
   }
 }
@@ -106,14 +140,32 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
+function onReposition() {
+  if (open.value) positionMenu()
+}
+
+watch(open, (val) => {
+  if (val) {
+    resetActiveIndex()
+    positionMenu()
+  } else {
+    menuStyle.value = null
+  }
+})
+
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
+  window.addEventListener('resize', onReposition)
+  // capture 阶段捕获页面内所有滚动容器的滚动，保持菜单跟随 trigger
+  window.addEventListener('scroll', onReposition, true)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', onReposition)
+  window.removeEventListener('scroll', onReposition, true)
 })
 </script>
 
@@ -147,10 +199,7 @@ onBeforeUnmount(() => {
 .sd.open .sd-arrow { transform: rotate(180deg); }
 
 .sd-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  min-width: 100%;
+  position: fixed;
   max-height: 260px;
   overflow: auto;
   padding: 4px;
@@ -158,7 +207,6 @@ onBeforeUnmount(() => {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-overlay);
-  z-index: 40;
 }
 
 .sd-option {

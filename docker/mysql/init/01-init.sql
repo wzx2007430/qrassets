@@ -31,7 +31,11 @@ CREATE TABLE IF NOT EXISTS website_setting (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO website_setting (setting_key, setting_value) VALUES
-  ('site_title', 'Wxuann QR Service');
+  ('site_title', 'Wxuann QR Service'),
+  ('notify_sms_template', '{{TAG}}物品遗落，请联系我（SN：{{SN}}）。请拾到者具体告知拾取位置及如何找回。'),
+  ('notify_email_subject', '物品遗落，请联系我'),
+  ('notify_email_template', '{{TAG}}物品遗落，请联系我（SN：{{SN}}）。请拾到者具体告知拾取位置及如何找回。'),
+  ('notify_webhooks', '[]');
 
 CREATE TABLE IF NOT EXISTS lost_record (
   ID INT NOT NULL AUTO_INCREMENT,

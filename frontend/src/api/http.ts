@@ -52,10 +52,48 @@ export interface Category {
   count: number
 }
 
+export interface NotifyItem {
+  type: 'email' | 'webhook'
+  name: string
+  enabled: boolean
+  subject?: string
+  template?: string
+  html?: boolean
+  url?: string
+  method?: string
+  contentType?: string
+  body?: string
+  headers?: { key: string; value: string }[]
+  showHeaders?: boolean
+}
+
 export interface SiteSettings {
   site_title: string
   contact_phone?: string
   contact_email?: string
   enable_sms: string
   enable_email: string
+  notify_sms_template?: string
+  notify_email_subject?: string
+  notify_email_template?: string
+  notify_email_html?: string
+  notify_items?: NotifyItem[]
+  smtp_host?: string
+  smtp_port?: string
+  smtp_user?: string
+  smtp_pass?: string
+  smtp_from?: string
+  smtp_secure?: string
+  smtp_pass_set?: boolean
+}
+
+export interface WebhookConfig {
+  enabled: boolean
+  name: string
+  url: string
+  method: string
+  contentType: string
+  body: string
+  headers: { key: string; value: string }[]
+  showHeaders?: boolean
 }

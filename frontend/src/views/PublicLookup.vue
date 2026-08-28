@@ -251,7 +251,33 @@ function itemName() {
 const showSms = computed(() => settings.value.enable_sms !== '0' && !!settings.value.contact_phone)
 const showEmail = computed(() => settings.value.enable_email !== '0' && !!settings.value.contact_email)
 
+// Liquid 风格占位符渲染：{{KEY}} 大小写不敏感
+function renderTemplate(template: string, vars: Record<string, string>): string {
+  return String(template ?? '').replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (match, key: string) => {
+    const upper = String(key).toUpperCase()
+    return Object.prototype.hasOwnProperty.call(vars, upper) ? String(vars[upper]) : match
+  })
+}
+
+function notifyVars(): Record<string, string> {
+  const d = device.value
+  return {
+    SN: String(d?.SN ?? ''),
+    TAG: String(d?.TAG ?? ''),
+    TYPE: String(d?.TYPE ?? ''),
+    TIME: String(d?.TIME ?? ''),
+    NOTE: String(d?.NOTE ?? ''),
+    N1: String(d?.N1 ?? ''),
+    N2: String(d?.N2 ?? ''),
+    LOST_TIME: '',
+    SITE_TITLE: String(settings.value.site_title || 'Wxuann QR Service')
+  }
+}
+
 const contactBody = computed(() => {
+  const template = String(settings.value.notify_sms_template || '').trim()
+  if (template) return renderTemplate(template, notifyVars())
+  // 未配置模板时使用默认文案
   const sn = device.value?.SN?.trim()
   const snText = sn ? `（SN：${sn}）` : ''
   return `${itemName()}物品遗落，请联系我${snText}。备注：本短信为预设内容，请拾到者具体告知拾取位置及如何找回。`
@@ -298,8 +324,9 @@ function openEmail() {
   foundSuccessOpen.value = false
   const email = String(settings.value.contact_email || '').trim()
   if (!email) return
-  const subject = encodeURIComponent('物品遗落，请联系我')
-  window.location.href = `mailto:${email}?subject=${subject}&body=${encodeURIComponent(contactBody.value)}`
+  const subject = renderTemplate(String(settings.value.notify_email_subject || '物品遗落，请联系我'), notifyVars())
+  const body = renderTemplate(String(settings.value.notify_email_template || '').trim(), notifyVars()) || contactBody.value
+  window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
 function openRecoverModal() {

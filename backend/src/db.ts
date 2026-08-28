@@ -117,7 +117,11 @@ export async function ensureSchema() {
   `)
   await pool.query(`
     INSERT IGNORE INTO website_setting (setting_key, setting_value) VALUES
-      ('site_title', 'Wxuann QR Service')
+      ('site_title', 'Wxuann QR Service'),
+      ('notify_sms_template', '{{TAG}}物品遗落，请联系我（SN：{{SN}}）。请拾到者具体告知拾取位置及如何找回。'),
+      ('notify_email_subject', '物品遗落，请联系我'),
+      ('notify_email_template', '{{TAG}}物品遗落，请联系我（SN：{{SN}}）。请拾到者具体告知拾取位置及如何找回。'),
+      ('notify_webhooks', '[]')
   `)
 
   // 独立遗失记录表：同一资产可有多条遗失记录，登记时间为网页点击上报时的数据库时间戳
